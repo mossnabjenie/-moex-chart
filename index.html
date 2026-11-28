@@ -181,7 +181,7 @@ return 100000;
 /* ===== Yahoo: 15m/30m склеиваем из 5m (5m у Yahoo — самый чистый интрадей-интервал) ===== */
 var YAHOO_INTERVAL_MAP={'10m':'5m','15m':'5m','30m':'5m','1h':'60m','2h':'60m','4h':'60m','1d':'1d','1w':'1wk','1M':'1mo'};
 var YAHOO_AGG_MAP={'10m':2,'15m':3,'30m':6,'1h':1,'2h':2,'4h':4,'1d':1,'1w':1,'1M':1};
-var YAHOO_RANGE={'10m':'1mo','1h':'3mo','2h':'3mo','4h':'3mo','1d':'10y','1w':'max','1M':'max'};
+var YAHOO_RANGE={'10m':'1mo','1h':'6mo','2h':'6mo','4h':'6mo','1d':'10y','1w':'max','1M':'max'};
 var YAHOO_INTERVAL_MS={'5m':300000,'15m':900000,'30m':1800000,'60m':3600000,'1d':86400000,'1wk':604800000,'1mo':2592000000};
 
 function sourceIntervalMs(ticker,tfKey){
@@ -199,10 +199,10 @@ var agg=YAHOO_AGG_MAP[tfKey]||1;
 var ySym=encodeURIComponent(ticker);
 var yUrl;
 if(tfKey==='10m'||tfKey==='15m'||tfKey==='30m'){
-/* Yahoo для 5m/15m/30m даёт максимум 60 дней. Берём 30 дней — 5m-исходник чистый, склейка стабильная. */
+/* Yahoo для 5m/15m/30m даёт максимум 60 дней. Берём 58 дней — запас от края, склейка стабильная. */
 var period2=Math.floor(Date.now()/1000);
 period2=period2-(period2%300);
-var period1=period2-30*86400;
+var period1=period2-58*86400;
 yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&period1='+period1+'&period2='+period2+'&events=div%2Csplit';
 }else{
 var range=YAHOO_RANGE[tfKey]||'1y';
