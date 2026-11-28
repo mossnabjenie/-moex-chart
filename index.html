@@ -178,18 +178,26 @@ if(isForeign(sec))return 50000;
 return 100000;
 }
 
-/* ===== Yahoo: range-параметр ===== */
+/* ===== Yahoo: range + period1/period2 для 15m/30m ===== */
 var YAHOO_INTERVAL_MAP={'10m':'5m','15m':'15m','30m':'30m','1h':'60m','2h':'60m','4h':'60m','1d':'1d','1w':'1wk','1M':'1mo'};
 var YAHOO_AGG_MAP={'10m':2,'15m':1,'30m':1,'1h':1,'2h':2,'4h':4,'1d':1,'1w':1,'1M':1};
-/* 15м и 30м расширены до 3mo (Yahoo сам обрежет до 60 дней) */
-var YAHOO_RANGE={'10m':'1mo','15m':'3mo','30m':'3mo','1h':'1y','2h':'1y','4h':'2y','1d':'10y','1w':'max','1M':'max'};
+var YAHOO_RANGE={'10m':'1mo','1h':'1y','2h':'1y','4h':'2y','1d':'10y','1w':'max','1M':'max'};
 
 function yahooFetchCandles(ticker,tfKey,maxCandles){
 var interval=YAHOO_INTERVAL_MAP[tfKey]||'1d';
 var agg=YAHOO_AGG_MAP[tfKey]||1;
-var range=YAHOO_RANGE[tfKey]||'1y';
 var ySym=encodeURIComponent(ticker);
-var yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&range='+range+'&events=div%2Csplit';
+var yUrl;
+if(tfKey==='15m'||tfKey==='30m'){
+/* Yahoo для 15m/30m даёт максимум 60 дней, поэтому period1/period2 ровно 59 дней */
+var period2=Math.floor(Date.now()/1000);
+period2=period2-(period2%300);
+var period1=period2-59*86400;
+yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&period1='+period1+'&period2='+period2+'&events=div%2Csplit';
+}else{
+var range=YAHOO_RANGE[tfKey]||'1y';
+yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&range='+range+'&events=div%2Csplit';
+}
 var proxy='https://moex-yahoo.mossnabjenie.workers.dev/?url='+encodeURIComponent(yUrl);
 return fetch(proxy,{cache:'no-store'}).then(function(r){
 if(!r.ok)throw new Error('Yahoo HTTP '+r.status);
@@ -336,7 +344,6 @@ if(days>365*50)days=365*50;
 return fetchRangeReverse(ticker,tf,daysAgoStr(days),todayStr(),Math.max(nCandles*2,800));
 }
 
-/* ===== Агрегация с разбивкой по сессиям ===== */
 function aggregate(candles,agg){
 if(!agg||agg<=1)return candles;
 var res=[];
