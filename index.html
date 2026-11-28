@@ -182,6 +182,16 @@ return 100000;
 var YAHOO_INTERVAL_MAP={'10m':'5m','15m':'15m','30m':'30m','1h':'60m','2h':'60m','4h':'60m','1d':'1d','1w':'1wk','1M':'1mo'};
 var YAHOO_AGG_MAP={'10m':2,'15m':1,'30m':1,'1h':1,'2h':2,'4h':4,'1d':1,'1w':1,'1M':1};
 var YAHOO_RANGE={'10m':'1mo','1h':'3mo','2h':'3mo','4h':'3mo','1d':'10y','1w':'max','1M':'max'};
+var YAHOO_INTERVAL_MS={'5m':300000,'15m':900000,'30m':1800000,'60m':3600000,'1d':86400000,'1wk':604800000,'1mo':2592000000};
+
+function sourceIntervalMs(ticker,tfKey){
+var tf=TF_BY_KEY[tfKey];
+if(isForeign(ticker)){
+var yInt=YAHOO_INTERVAL_MAP[tfKey];
+return YAHOO_INTERVAL_MS[yInt]||3600000;
+}
+return (tf.iss||10)*60*1000;
+}
 
 function yahooFetchCandles(ticker,tfKey,maxCandles){
 var interval=YAHOO_INTERVAL_MAP[tfKey]||'1d';
@@ -189,10 +199,10 @@ var agg=YAHOO_AGG_MAP[tfKey]||1;
 var ySym=encodeURIComponent(ticker);
 var yUrl;
 if(tfKey==='10m'||tfKey==='15m'||tfKey==='30m'){
-/* Yahoo для 5m/15m/30m даёт максимум 60 дней. Берём 30 — стабильнее, без разрывов у края окна. */
+/* Yahoo для 5m/15m/30m даёт максимум 60 дней. 15 дней — заметно чище, чем 30/59. */
 var period2=Math.floor(Date.now()/1000);
 period2=period2-(period2%300);
-var period1=period2-30*86400;
+var period1=period2-15*86400;
 yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&period1='+period1+'&period2='+period2+'&events=div%2Csplit';
 }else{
 var range=YAHOO_RANGE[tfKey]||'1y';
@@ -209,12 +219,20 @@ var ts=result.timestamp||[];
 var q=(result.indicators&&result.indicators.quote&&result.indicators.quote[0])||{};
 var opens=q.open||[],closes=q.close||[],highs=q.high||[],lows=q.low||[],vols=q.volume||[];
 var arr=[];
+var dropped=0;
 for(var i=0;i<ts.length;i++){
-if(opens[i]==null||closes[i]==null)continue;
-arr.push({t:ts[i]*1000,o:opens[i],c:closes[i],h:highs[i],l:lows[i],v:vols[i]||0});
+if(opens[i]==null||closes[i]==null||highs[i]==null||lows[i]==null)continue;
+var k={t:ts[i]*1000,o:opens[i],c:closes[i],h:highs[i],l:lows[i],v:vols[i]||0};
+/* Санити-фильтр OHLC: отбрасываем явный мусор Yahoo */
+if(!isFinite(k.o)||!isFinite(k.h)||!isFinite(k.l)||!isFinite(k.c)){dropped++;continue;}
+if(k.o<=0||k.h<=0||k.l<=0||k.c<=0){dropped++;continue;}
+if(k.h<Math.max(k.o,k.c)-1e-9){dropped++;continue;}
+if(k.l>Math.min(k.o,k.c)+1e-9){dropped++;continue;}
+arr.push(k);
 }
+if(dropped>0)console.warn('[yahoo '+ticker+' '+tfKey+'] отброшено битых OHLC-свечей:',dropped);
 arr.sort(function(a,b){return a.t-b.t;});
-if(agg>1)arr=aggregate(arr,agg);
+if(agg>1)arr=aggregate(arr,agg,YAHOO_INTERVAL_MS[interval]||3600000);
 var lim=maxCandles||MAX_CANDLES;
 if(arr.length>lim)arr=arr.slice(-lim);
 return arr;
@@ -344,15 +362,17 @@ if(days>365*50)days=365*50;
 return fetchRangeReverse(ticker,tf,daysAgoStr(days),todayStr(),Math.max(nCandles*2,800));
 }
 
-function aggregate(candles,agg){
+function aggregate(candles,agg,srcMs){
 if(!agg||agg<=1)return candles;
 var res=[];
 var cur=null;
 var lastT=null;
-var gapThreshold=3600000*1.5;
+srcMs=srcMs||60000;
+var gapThreshold=Math.max(srcMs*1.5,5*60*1000);
+var spanThreshold=srcMs*agg*1.5;
 for(var i=0;i<candles.length;i++){
 var c=candles[i];
-var needNew=!cur||(c.t-lastT>gapThreshold)||(cur.count>=agg);
+var needNew=!cur||(c.t-lastT>gapThreshold)||(cur.count>=agg)||(c.t-cur.t>spanThreshold);
 if(needNew){
 if(cur)res.push({t:cur.t,o:cur.o,c:cur.c,h:cur.h,l:cur.l,v:cur.v});
 cur={t:c.t,o:c.o,c:c.c,h:c.h,l:c.l,v:c.v||0,count:1};
@@ -759,7 +779,7 @@ for(var j=0;j<tail.length;j++)map[tail[j].t]=tail[j];
 for(var k in map)merged.push(map[k]);
 merged.sort(function(a,b){return a.t-b.t;});
 state.rawIss=merged;
-state.candles=aggregate(merged,TF_BY_KEY[state.tfKey].agg);
+state.candles=aggregate(merged,TF_BY_KEY[state.tfKey].agg,sourceIntervalMs(state.ticker,state.tfKey));
 }
 
 function refreshInBackground(gen,tf){
@@ -783,7 +803,7 @@ for(var j=0;j<state.rawIss.length;j++)map[state.rawIss[j].t]=state.rawIss[j];
 var merged=[];for(var k in map)merged.push(map[k]);
 merged.sort(function(a,b){return a.t-b.t;});
 state.rawIss=merged;
-state.candles=aggregate(merged,tf.agg);
+state.candles=aggregate(merged,tf.agg,sourceIntervalMs(state.ticker,state.tfKey));
 state.lastUpdate=Date.now();state.err='';
 remapLines();
 if(wasAtEnd){state.view.end=state.candles.length-1;state.view.start=Math.max(0,state.view.end-Math.min(120,state.candles.length));}
@@ -825,7 +845,7 @@ loader.then(function(raw){
 if(gen!==loadGen)return;
 if(!raw.length)throw new Error('Нет данных по '+state.ticker);
 state.rawIss=raw;
-state.candles=aggregate(raw,tf.agg);
+state.candles=aggregate(raw,tf.agg,sourceIntervalMs(state.ticker,state.tfKey));
 var n=state.candles.length;
 state.view.end=n-1;state.view.start=Math.max(0,n-Math.min(120,n));
 state.manualPx=false;state.viewPx={min:0,max:0};
