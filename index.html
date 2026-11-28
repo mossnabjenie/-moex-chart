@@ -144,12 +144,10 @@ var TF_LIST=[
 ];
 var TF_BY_KEY={};TF_LIST.forEach(function(t){TF_BY_KEY[t.key]=t;});
 
-var MAX_CANDLES_BY_TF={'10m':4000,'15m':4000,'30m':4000,'1h':4000,'2h':4000,'4h':4000,'1d':20000,'1w':4000,'1M':1000};
-function maxCandlesForTf(k){return MAX_CANDLES_BY_TF[k]||4000;}
-
+var MAX_CANDLES=4000;
+var TAIL_CANDLES=800;
 var REFRESH_MS_MOEX=12000;
 var REFRESH_MS_YAHOO=60000;
-var TAIL_CANDLES=800;
 var PAGE_SIZE=500;
 var PARALLEL_BATCH=4;
 var MEM_CACHE_MAX=8;
@@ -182,25 +180,9 @@ return 100000;
 
 var YAHOO_INTERVAL_MAP={'10m':'5m','15m':'15m','30m':'30m','1h':'60m','2h':'1d','4h':'1d','1d':'1d','1w':'1wk','1M':'1mo'};
 var YAHOO_AGG_MAP={'10m':2,'15m':1,'30m':1,'1h':1,'2h':1,'4h':1,'1d':1,'1w':1,'1M':1};
-var YAHOO_RANGE_DAYS={'5m':60,'15m':60,'30m':60,'60m':730,'1d':20000,'1wk':20000,'1mo':20000};
+var YAHOO_RANGE_DAYS={'5m':60,'15m':60,'30m':60,'60m':730,'1d':3650,'1wk':3650,'1mo':3650};
 
-var currentYahooAbort=null;
-function abortCurrentYahoo(){if(currentYahooAbort){try{currentYahooAbort.abort();}catch(e){}currentYahooAbort=null;}}
-
-function fetchWithRetry(url,opts,retriesLeft){
-return fetch(url,opts).catch(function(e){
-if(e&&e.name==='AbortError')throw e;
-if(retriesLeft<=0)throw e;
-return new Promise(function(res){setTimeout(res,1500);}).then(function(){return fetchWithRetry(url,opts,retriesLeft-1);});
-}).then(function(r){
-if(!r.ok&&(r.status===422||r.status===429||r.status>=500)&&retriesLeft>0){
-return new Promise(function(res){setTimeout(res,1500);}).then(function(){return fetchWithRetry(url,opts,retriesLeft-1);});
-}
-return r;
-});
-}
-
-function yahooFetchCandles(ticker,tfKey,maxCandles,skipAbort){
+function yahooFetchCandles(ticker,tfKey,maxCandles){
 var interval=YAHOO_INTERVAL_MAP[tfKey]||'1d';
 var agg=YAHOO_AGG_MAP[tfKey]||1;
 var days=YAHOO_RANGE_DAYS[interval]||365;
@@ -209,10 +191,7 @@ var period1=period2-days*86400;
 var ySym=encodeURIComponent(ticker);
 var yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&period1='+period1+'&period2='+period2+'&events=div%2Csplit';
 var proxy='https://moex-yahoo.mossnabjenie.workers.dev/?url='+encodeURIComponent(yUrl);
-var ctrl=null;
-if(!skipAbort){abortCurrentYahoo();ctrl=new AbortController();currentYahooAbort=ctrl;}
-var fetchOpts={cache:'no-store'};if(ctrl)fetchOpts.signal=ctrl.signal;
-return fetchWithRetry(proxy,fetchOpts,1).then(function(r){
+return fetch(proxy,{cache:'no-store'}).then(function(r){
 if(!r.ok)throw new Error('Yahoo HTTP '+r.status);
 return r.json();
 }).then(function(j){
@@ -228,7 +207,7 @@ arr.push({t:ts[i]*1000,o:opens[i],c:closes[i],h:highs[i],l:lows[i],v:vols[i]||0}
 }
 arr.sort(function(a,b){return a.t-b.t;});
 if(agg>1)arr=aggregate(arr,agg);
-var lim=maxCandles||maxCandlesForTf(tfKey);
+var lim=maxCandles||MAX_CANDLES;
 if(arr.length>lim)arr=arr.slice(-lim);
 return arr;
 });
@@ -427,21 +406,11 @@ var refreshTimer=null;
 var loadGen=0;
 var memCache={};
 
-/* ===== ПРАВКА: панель рисования скрыта по умолчанию + сохранение состояния ===== */
 var uiCollapse={headerCollapsed:false,drawPanelHidden:true};
-
 function loadUiCollapse(){
-try{
-var raw=localStorage.getItem('ui_collapse');
-if(!raw)return;
-var o=JSON.parse(raw);
-if(typeof o.headerCollapsed==='boolean')uiCollapse.headerCollapsed=o.headerCollapsed;
-if(typeof o.drawPanelHidden==='boolean')uiCollapse.drawPanelHidden=o.drawPanelHidden;
-}catch(e){}
+try{var raw=localStorage.getItem('ui_collapse');if(!raw)return;var o=JSON.parse(raw);if(typeof o.headerCollapsed==='boolean')uiCollapse.headerCollapsed=o.headerCollapsed;if(typeof o.drawPanelHidden==='boolean')uiCollapse.drawPanelHidden=o.drawPanelHidden;}catch(e){}
 }
-function saveUiCollapse(){
-try{localStorage.setItem('ui_collapse',JSON.stringify(uiCollapse));}catch(e){}
-}
+function saveUiCollapse(){try{localStorage.setItem('ui_collapse',JSON.stringify(uiCollapse));}catch(e){}}
 
 function applyPanelState(){
 var header=document.querySelector('header');
@@ -782,8 +751,7 @@ tStart=oldCandles[vs].t;tEnd=oldCandles[ve].t;
 }
 var wasAtEnd=(state.view.end>=oldCandles.length-2);
 state.bgLoading=true;refreshStatus();
-var lim=maxCandlesForTf(state.tfKey);
-var loader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,lim,true):loadAll(state.ticker,tf,lim,null);
+var loader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,MAX_CANDLES):loadAll(state.ticker,tf,MAX_CANDLES,null);
 loader.then(function(raw){
 if(gen!==loadGen)return;
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
@@ -809,7 +777,6 @@ state.bgLoading=false;refreshStatus();
 
 function reloadChart(){
 var gen=++loadGen;
-abortCurrentYahoo();
 state.err='';
 state.db.boxp=getBoxpForTicker(state.ticker);
 $('#db-len-inline').value=state.db.boxp;
@@ -817,7 +784,6 @@ refreshDbLenFieldVisual();
 var tf=TF_BY_KEY[state.tfKey];
 var cacheKey=state.ticker+'|'+state.tfKey;
 var cached=memCache[cacheKey];
-var lim=maxCandlesForTf(state.tfKey);
 if(cached&&cached.candles&&cached.candles.length){
 state.rawIss=cached.rawIss;state.candles=cached.candles;
 var n=state.candles.length;
@@ -833,10 +799,7 @@ return;
 }
 state.loading=true;$('#loading').classList.remove('hide');
 setStatus('Загрузка '+esc(state.ticker)+' · '+tf.label+' …');
-var startMax=isForeign(state.ticker)?Math.min(1500,lim):TAIL_CANDLES;
-var loader;
-if(isForeign(state.ticker))loader=yahooFetchCandles(state.ticker,state.tfKey,startMax,false);
-else loader=loadTail(state.ticker,tf,startMax);
+var loader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,TAIL_CANDLES):loadTail(state.ticker,tf,TAIL_CANDLES);
 loader.then(function(raw){
 if(gen!==loadGen)return;
 if(!raw.length)throw new Error('Нет данных по '+state.ticker);
@@ -852,7 +815,6 @@ state.loading=false;$('#loading').classList.add('hide');
 refreshInBackground(gen,tf);
 }).catch(function(e){
 if(gen!==loadGen)return;
-if(e&&e.name==='AbortError'){state.loading=false;$('#loading').classList.add('hide');return;}
 state.err=(e&&e.message)?e.message:String(e);
 refreshStatus();console.error(e);
 state.loading=false;$('#loading').classList.add('hide');draw();
@@ -873,7 +835,7 @@ var tf=TF_BY_KEY[state.tfKey];
 var oldLen=state.candles.length;
 var wasAtEnd=(state.view.end===oldLen-1);
 var visibleCount=state.view.end-state.view.start;
-var tailLoader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,600,true):loadTail(state.ticker,tf,600);
+var tailLoader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,600):loadTail(state.ticker,tf,600);
 tailLoader.then(function(raw){
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
 if(!raw.length)return;
@@ -885,7 +847,6 @@ state.lastUpdate=Date.now();state.err='';
 updateMemCache();refreshStatus();draw();
 }).catch(function(e){
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
-if(e&&e.name==='AbortError')return;
 state.err=(e&&e.message)?e.message:String(e);refreshStatus();
 });
 }
