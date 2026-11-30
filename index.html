@@ -13,38 +13,40 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
 #app{display:flex;flex-direction:column;height:100%}
-header{display:flex;gap:6px;align-items:flex-start;padding:4px 8px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5;position:relative}
+header{display:flex;gap:4px;align-items:center;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5;position:relative}
 #btn-toggle-draw{flex-shrink:0;padding:4px 9px !important;font-weight:700 !important;font-size:14px !important;line-height:1;min-width:32px}
-#ticker{flex-shrink:0;max-width:180px}
+#ticker{flex-shrink:0;max-width:160px}
 header.only-ticker > *:not(#ticker){display:none !important}
-#header-content{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1;min-width:0}
-#header-content .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#header-content{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#header-content::-webkit-scrollbar{height:5px}
+#header-content::-webkit-scrollbar-thumb{background:#2a323d;border-radius:3px}
+#header-content > *{flex-shrink:0}
 select,input,button{background:#0b0f14;color:var(--text);border:1px solid #2a323d;border-radius:6px;padding:5px 7px;font-size:12px;outline:none}
 button{cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.active{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
-#search{width:130px}
-.tfs{display:flex;gap:4px;flex-wrap:wrap}
-.tfs button{padding:4px 7px;min-width:36px}
-.btn-db-main{padding:5px 10px !important;font-weight:700 !important;font-size:12px !important;border:2px solid #2a323d !important}
+#search{width:90px}
+.tfs{display:flex;gap:3px;flex-wrap:nowrap}
+.tfs button{padding:4px 6px;min-width:32px}
+.btn-db-main{padding:5px 8px !important;font-weight:700 !important;font-size:12px !important;border:2px solid #2a323d !important}
 .btn-db-main.active{background:linear-gradient(135deg,#4a525e,#333a44) !important;color:#e6ebf2 !important;border-color:#5a6470 !important}
-#db-len-inline{width:52px !important;text-align:center;padding:5px 4px !important;font-weight:600}
+#db-len-inline{width:46px !important;text-align:center;padding:5px 3px !important;font-weight:600}
 #db-len-inline.temp-override{border-color:var(--accent) !important;color:var(--accent) !important}
-#status{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap;margin-left:auto}
+#status{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap;margin-left:auto;padding-left:4px}
 #chartWrap{position:relative;flex:1;min-height:0}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 #ohlc{position:absolute;top:8px;left:8px;background:rgba(8,10,14,.85);border:1px solid #1c2230;border-radius:6px;padding:5px 8px;font-size:11px;pointer-events:none;display:none;white-space:nowrap;line-height:1.5}
 #ohlc span{color:var(--muted)}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;background:rgba(8,10,14,.6);pointer-events:none}
 #loading.hide{display:none}
-.draw-btn{padding:4px 10px !important;font-size:12px}
+.draw-btn{padding:4px 7px !important;font-size:12px}
 .draw-btn.active{background:var(--accent) !important;color:#111 !important;border-color:var(--accent) !important}
 .color-swatches{display:flex;gap:3px;padding:2px;background:#0b0f14;border:1px solid #2a323d;border-radius:6px}
-.color-btn{width:22px;height:22px;padding:0 !important;border:2px solid transparent !important;border-radius:4px;cursor:pointer;outline:none}
+.color-btn{width:20px;height:20px;padding:0 !important;border:2px solid transparent !important;border-radius:4px;cursor:pointer;outline:none}
 .color-btn.active{border-color:#fff !important;box-shadow:0 0 0 2px #000 inset}
-.ema-ctrl{display:flex;gap:6px;align-items:center}
+.ema-ctrl{display:flex;gap:4px;align-items:center}
 .ema-ctrl span{color:var(--muted);font-size:11px}
-.ema-ctrl input{width:52px;text-align:center}
+.ema-ctrl input{width:44px;text-align:center;padding:5px 2px !important}
 #darvas-hint{position:absolute;bottom:28px;right:12px;font-size:10px;color:var(--muted);background:rgba(8,10,14,.78);padding:2px 6px;border-radius:4px;pointer-events:none;z-index:2;white-space:nowrap}
 </style>
 </head>
@@ -54,8 +56,11 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <button id="btn-toggle-draw" title="Скрыть/показать панель">✕</button>
 <select id="ticker" title="Выбор тикера"></select>
 <div id="header-content">
-<div class="row">
-<input id="search" placeholder="поиск: SMLT / GAZR" autocomplete="off">
+<input id="search" placeholder="поиск" autocomplete="off">
+<div class="ema-ctrl">
+<span>EMA</span>
+<input type="number" id="ema20-inline" min="1" max="1000" value="20" title="Период EMA (белая)">
+<input type="number" id="ema200-inline" min="1" max="1000" value="200" title="Период EMA (голубая)">
 </div>
 <div class="tfs" id="tfs"></div>
 <button id="btn-db" class="btn-db-main" title="Вкл/выкл Darvas Box">📦 Darvas</button>
@@ -71,11 +76,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <button class="color-btn" data-color="#ff9800" style="background:#ff9800" title="Оранжевый"></button>
 </div>
 <button class="draw-btn" id="btn-delete-line" title="Удалить выделенное (Delete)">🗑 Удалить</button>
-<div class="ema-ctrl">
-<span>EMA</span>
-<input type="number" id="ema20-inline" min="1" max="1000" value="20" title="Период EMA (белая)">
-<input type="number" id="ema200-inline" min="1" max="1000" value="200" title="Период EMA (голубая)">
-</div>
 <div id="status">Загрузка…</div>
 </div>
 </header>
@@ -107,7 +107,6 @@ var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securit
 var DB_DEFAULTS={VKCO:24,AFKS:30,X5:33,FIVE:33,OZON:39,SMLT:40};
 var BOX_OVERRIDE_MS = 60000;
 
-/* Убраны 1w и 1M */
 var TF_LIST=[
 {key:'10m',label:'10м',iss:10,agg:1},
 {key:'15m',label:'15м',iss:1,agg:15},
@@ -400,7 +399,6 @@ for(var i=0;i<keys.length-MEM_CACHE_MAX;i++)delete memCache[keys[i]];
 
 var drawState={mode:null,color:'#ffeb3b',pendingPoint:null,selectedId:null,draggingPoint:null,nextId:1};
 var lines=[];
-/* Кисть: свободное рисование */
 var brushState={strokes:[],selectedId:null,drawing:null,nextId:1};
 
 function linesStorageKey(ticker){return 'moex_lines_v2_'+ticker;}
@@ -454,7 +452,6 @@ lines.push({id:drawState.nextId++,i1:i1,p1:it.p1,t1:it.t1,i2:i2,p2:it.p2,t2:it.t
 }catch(e){}
 }
 
-/* ---- Кисть: точка {t, frac, i, p} — t эталон, frac под-свечная доля, i кэш ---- */
 function makeBrushPoint(i, p){
 var c=state.candles;
 if(!c||!c.length)return null;
@@ -1207,7 +1204,6 @@ drawState.pendingPoint=null;saveLines();
 }
 draw();e.preventDefault();return;
 }
-/* Кисть: старт нового штриха */
 if(drawState.mode==='brush'&&mx>=rect.x&&mx<=rect.x+rect.w&&my>=rect.y&&my<=rect.y+rect.h){
 var rngB=priceRange(),dpB=pxToData(mx,my,rect,rngB);
 var pB=makeBrushPoint(dpB.i,dpB.p);
