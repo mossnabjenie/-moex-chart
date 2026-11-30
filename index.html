@@ -13,18 +13,17 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
 #app{display:flex;flex-direction:column;height:100%}
-header{display:flex;gap:6px;align-items:flex-start;padding:4px 8px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5}
+header{display:flex;gap:6px;align-items:flex-start;padding:4px 8px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5;position:relative}
 #btn-toggle-draw{flex-shrink:0;padding:4px 9px !important;font-weight:700 !important;font-size:14px !important;line-height:1;min-width:32px}
-header.collapsed #btn-toggle-draw{background:var(--accent);color:#111;border-color:var(--accent)}
+#ticker{flex-shrink:0;max-width:180px}
+header.only-ticker > *:not(#ticker){display:none !important}
 #header-content{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1;min-width:0}
-header.collapsed #header-content{display:none}
 #header-content .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 select,input,button{background:#0b0f14;color:var(--text);border:1px solid #2a323d;border-radius:6px;padding:5px 7px;font-size:12px;outline:none}
 button{cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.active{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
 #search{width:130px}
-#ticker{max-width:180px}
 .tfs{display:flex;gap:4px;flex-wrap:wrap}
 .tfs button{padding:4px 7px;min-width:36px}
 .btn-db-main{padding:5px 10px !important;font-weight:700 !important;font-size:12px !important;border:2px solid #2a323d !important}
@@ -52,10 +51,10 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <div id="app">
 <header>
 <button id="btn-toggle-draw" title="Скрыть/показать панель">✕</button>
+<select id="ticker" title="Выбор тикера"></select>
 <div id="header-content">
 <div class="row">
-<select id="ticker" title="Выбор тикера"></select>
-<input id="search" placeholder="поиск: SMLT / NVDA" autocomplete="off">
+<input id="search" placeholder="поиск: SMLT / GAZR" autocomplete="off">
 </div>
 <div class="tfs" id="tfs"></div>
 <button id="btn-db" class="btn-db-main" title="Вкл/выкл Darvas Box">📦 Darvas</button>
@@ -82,7 +81,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <div id="chartWrap">
 <canvas id="cv"></canvas>
 <div id="ohlc"></div>
-<div id="darvas-hint">Darvas: VKCO 24 · AFKS 30 · X5 33 · OZON 39 · SMLT 40 · US: NBIS SNDK NVDA AAPL</div>
+<div id="darvas-hint">Darvas: VKCO 24 · AFKS 30 · X5 33 · OZON 39 · SMLT 40</div>
 <div id="loading">Загрузка графика…</div>
 </div>
 </div>
@@ -98,34 +97,10 @@ if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(functi
 }
 }catch(e){}
 
-var BASE='https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR';
-var SEC_URL=BASE+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
-
-var FOREIGN_TICKERS = [
-'AAPL','MSFT','GOOGL','GOOG','AMZN','META','NVDA','TSLA','AVGO','ORCL','CRM','ADBE','AMD','INTC','CSCO','QCOM','TXN','MU','AMAT','LRCX','KLAC','ASML','TSM','ARM','MRVL','ON','NXPI','ADI','MCHP','SWKS','ALAB','MPWR','SNDK','IBM','ACN','INFY','SAP','CTSH','EPAM',
-'PLTR','AI','PATH','BBAI','SOUN','SMCI','NBIS','CRWV','TEM','RDDT','APP','HIMS','OSCR','IREN',
-'PANW','CRWD','ZS','FTNT','S','OKTA','CYBR','NET','DDOG','MDB','SNOW','ESTC','GTLB','TEAM','INTU','NOW','WDAY',
-'SHOP','SQ','PYPL','UBER','LYFT','ABNB','DASH','SPOT','SNAP','PINS','ZM','DOCU','ROKU','TWLO','U','RBLX','DUOL','HOOD',
-'COIN','MSTR','MARA','RIOT','CLSK','HUT','BITF','BITO','IBIT','GBTC','ETHE','GME','AMC','FFIE','CORZ','BTBT','CRCL','GLXY',
-'DXYZ','RKLB','ASTS','FLY','LUNR','PL','SATS',
-'JPM','BAC','WFC','C','GS','MS','USB','PNC','TFC','SCHW','BLK','BK','STT','COF','AXP','V','MA','DFS','SYF','BRK-B','MET','PRU','AIG','ALL','PGR','TRV','CB','AON','MMC','MCO','SPGI','ICE','CME','NDAQ','CBOE',
-'JNJ','PFE','MRK','ABBV','LLY','UNH','CVS','CI','HUM','ELV','ABT','AMGN','GILD','BMY','BIIB','VRTX','REGN','MRNA','NVAX','BNTX','TMO','DHR','A','BIO','ILMN','SYK','BSX','MDT','ZBH','EW','ISRG','DXCM','ALGN','RMD','NVO','AZN','GSK','SNY','NVS','ZTS','CRSP','EDIT','NTLA','BEAM','SRPT','BMRN','ALNY',
-'XOM','CVX','COP','EOG','OXY','SLB','HAL','BKR','PSX','VLO','MPC','DVN','FANG','HES','MRO','KMI','WMB','OKE','ET','EPD','NEE','DUK','SO','D','AEP','EXC','XEL',
-'BA','GD','LMT','NOC','RTX','L3H','HII','HON','GE','MMM','CAT','DE','CMI','PCAR','OSK','URI','FAST','GWW','EMR','ROK','ETN','PH','ITW','DOV','XYL','AME','ROP','WM','RSG','CTAS','PAYX','ADP','VRSK','TT','JCI','CARR','OTIS','TDG','HEI','AXON',
-'WMT','TGT','COST','DG','DLTR','HD','LOW','TJX','ROST','BURL','M','KSS','JWN','BBY','EBAY','ETSY','W','CHWY','CVNA','LULU','NKE','SBUX','MCD','YUM','DPZ','CMG','WING','QSR','DRI','KHC','CAG','GIS','K','HSY',
-'KO','PEP','MNST','KDP','STZ','TAP','BUD','BF-B','MO','PM','BTI',
-'DIS','CMCSA','NFLX','PARA','WBD','FOX','FOXA','T','VZ','TMUS','CHTR','LUMN',
-'DAL','UAL','AAL','LUV','ALK','JBLU','SAVE','CCL','RCL','NCLH','MAR','HLT','H','BKNG','EXPE','TRIP','CAR',
-'F','GM','RIVN','LCID','NIO','XPEV','LI','FSR','GOEV','PSNY','STLA','TM','HMC','SONY',
-'BABA','JD','PDD','BIDU','TCEHY','NTES','TME','IQ','BILI','YUMC','ZTO','BEKE','TAL','EDU','GDS','VIPS','WB','MOMO','YY','TIGR','FUTU',
-'TTE','SHEL','BP','UL','DEO','ING','UBS','DB','HSBC','MFG','PHG',
-'SPG','PLD','AMT','CCI','EQIX','DLR','PSA','O','VTR','WELL','ARE','BXP','VNO',
-'LIN','APD','SHW','ECL','DD','DOW','LYB','CE','PPG','RPM','NEM','FCX','GOLD','AA','X','CLF','NUE','STLD',
-'SPY','QQQ','IWM','DIA','VTI','VOO','EEM','EFA','AGG','BND','TLT','GLD','SLV','ARKK','SOXX','SMH','XLE','XLF','XLK','XLV','TQQQ','SQQQ','ARKX','UFO',
-'ENPH','SEDG','FSLR','RUN','PLUG','BE','CHPT','BLNK'
-];
-
-var PRIORITY_GROUPS=[['VKCO'],['OZON'],['AFKS'],['X5','FIVE'],['NBIS','SNDK','NVDA','AAPL']];
+var BASE_STOCK='https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR';
+var BASE_FUTURES='https://iss.moex.com/iss/engines/futures/markets/forts/boards/RFUD';
+var SEC_URL_STOCK=BASE_STOCK+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
+var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,SECNAME,LASTTRADEDATE,ASSETCODE,SECTYPE';
 
 var DB_DEFAULTS={VKCO:24,AFKS:30,X5:33,FIVE:33,OZON:39,SMLT:40};
 var BOX_OVERRIDE_MS = 60000;
@@ -146,7 +121,6 @@ var TF_BY_KEY={};TF_LIST.forEach(function(t){TF_BY_KEY[t.key]=t;});
 var MAX_CANDLES=4000;
 var TAIL_CANDLES=800;
 var REFRESH_MS_MOEX=12000;
-var REFRESH_MS_YAHOO=60000;
 var PAGE_SIZE=500;
 var PARALLEL_BATCH=4;
 var MEM_CACHE_MAX=8;
@@ -165,76 +139,13 @@ function daysAgoStr(n){var d=new Date(Date.now()-n*86400000);return d.getFullYea
 function fmtShort(ts){var d=new Date(ts);return pad2(d.getDate())+'.'+pad2(d.getMonth()+1)+'.'+String(d.getFullYear()).slice(-2);}
 function fmtHm(ts){var d=new Date(ts);return pad2(d.getHours())+':'+pad2(d.getMinutes());}
 
-var FOREIGN_SET={};FOREIGN_TICKERS.forEach(function(t){FOREIGN_SET[t]=1;});
-function isForeign(t){return !!FOREIGN_SET[t];}
-
 function priorityRank(sec){
-for(var i=0;i<PRIORITY_GROUPS.length;i++){
-var idx=PRIORITY_GROUPS[i].indexOf(sec);
-if(idx>=0)return i*100+idx;
-}
-if(isForeign(sec))return 50000;
+if(sec==='VKCO')return 0;
+if(sec==='OZON')return 1;
+if(sec==='AFKS')return 2;
+if(sec==='X5'||sec==='FIVE')return 3;
+if(sec==='SMLT')return 4;
 return 100000;
-}
-
-/* ===== Yahoo: 15m/30m склеиваем из 5m (5m у Yahoo — самый чистый интрадей-интервал) ===== */
-var YAHOO_INTERVAL_MAP={'10m':'5m','15m':'5m','30m':'5m','1h':'60m','2h':'60m','4h':'60m','1d':'1d','1w':'1wk','1M':'1mo'};
-var YAHOO_AGG_MAP={'10m':2,'15m':3,'30m':6,'1h':1,'2h':2,'4h':4,'1d':1,'1w':1,'1M':1};
-var YAHOO_RANGE={'10m':'1mo','1h':'9mo','2h':'9mo','4h':'9mo','1d':'10y','1w':'max','1M':'max'};
-var YAHOO_INTERVAL_MS={'5m':300000,'15m':900000,'30m':1800000,'60m':3600000,'1d':86400000,'1wk':604800000,'1mo':2592000000};
-
-function sourceIntervalMs(ticker,tfKey){
-var tf=TF_BY_KEY[tfKey];
-if(isForeign(ticker)){
-var yInt=YAHOO_INTERVAL_MAP[tfKey];
-return YAHOO_INTERVAL_MS[yInt]||3600000;
-}
-return (tf.iss||10)*60*1000;
-}
-
-function yahooFetchCandles(ticker,tfKey,maxCandles){
-var interval=YAHOO_INTERVAL_MAP[tfKey]||'1d';
-var agg=YAHOO_AGG_MAP[tfKey]||1;
-var ySym=encodeURIComponent(ticker);
-var yUrl;
-if(tfKey==='10m'||tfKey==='15m'||tfKey==='30m'){
-/* Yahoo для 5m/15m/30m даёт максимум 60 дней. Берём 58 дней — запас от края, склейка стабильная. */
-var period2=Math.floor(Date.now()/1000);
-period2=period2-(period2%300);
-var period1=period2-58*86400;
-yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&period1='+period1+'&period2='+period2+'&events=div%2Csplit';
-}else{
-var range=YAHOO_RANGE[tfKey]||'1y';
-yUrl='https://query1.finance.yahoo.com/v8/finance/chart/'+ySym+'?interval='+interval+'&range='+range+'&events=div%2Csplit';
-}
-var proxy='https://moex-yahoo.mossnabjenie.workers.dev/?url='+encodeURIComponent(yUrl);
-return fetch(proxy,{cache:'no-store'}).then(function(r){
-if(!r.ok)throw new Error('Yahoo HTTP '+r.status);
-return r.json();
-}).then(function(j){
-var result=j.chart&&j.chart.result&&j.chart.result[0];
-if(!result)throw new Error('Yahoo: нет данных по '+ticker);
-var ts=result.timestamp||[];
-var q=(result.indicators&&result.indicators.quote&&result.indicators.quote[0])||{};
-var opens=q.open||[],closes=q.close||[],highs=q.high||[],lows=q.low||[],vols=q.volume||[];
-var arr=[];
-var dropped=0;
-for(var i=0;i<ts.length;i++){
-if(opens[i]==null||closes[i]==null||highs[i]==null||lows[i]==null)continue;
-var k={t:ts[i]*1000,o:opens[i],c:closes[i],h:highs[i],l:lows[i],v:vols[i]||0};
-if(!isFinite(k.o)||!isFinite(k.h)||!isFinite(k.l)||!isFinite(k.c)){dropped++;continue;}
-if(k.o<=0||k.h<=0||k.l<=0||k.c<=0){dropped++;continue;}
-if(k.h<Math.max(k.o,k.c)-1e-9){dropped++;continue;}
-if(k.l>Math.min(k.o,k.c)+1e-9){dropped++;continue;}
-arr.push(k);
-}
-if(dropped>0)console.warn('[yahoo '+ticker+' '+tfKey+'] отброшено битых OHLC-свечей:',dropped);
-arr.sort(function(a,b){return a.t-b.t;});
-if(agg>1)arr=aggregate(arr,agg,YAHOO_INTERVAL_MS[interval]||3600000);
-var lim=maxCandles||MAX_CANDLES;
-if(arr.length>lim)arr=arr.slice(-lim);
-return arr;
-});
 }
 
 function getBoxpForTicker(ticker){
@@ -275,14 +186,36 @@ fetch(url,{signal:ctrl.signal,cache:'no-store'}).then(function(res){clearTimeout
 }
 
 function loadSecurities(){
-return fetchJson(SEC_URL).then(function(j){
+var pStock=fetchJson(SEC_URL_STOCK).then(function(j){
 var d=(j.securities&&j.securities.data)||[];
 var cols=(j.securities&&j.securities.columns)||['SECID','SHORTNAME'];
 var iSec=cols.indexOf('SECID'),iName=cols.indexOf('SHORTNAME');
-var list=[],seen={};
-d.forEach(function(r){var sec=String(r.at(iSec)),name=String(r.at(iName)||sec);if(!sec||seen[sec])return;seen[sec]=1;list.push({sec:sec,name:name});});
-FOREIGN_TICKERS.forEach(function(t){if(!seen[t]){list.push({sec:t,name:t});seen[t]=1;}});
-list.sort(function(a,b){return a.sec.localeCompare(b.sec);});
+var list=[];
+d.forEach(function(r){var sec=String(r[iSec]),name=String(r[iName]||sec);if(!sec)return;list.push({sec:sec,name:name,type:'stock',market:'shares'});});
+return list;
+});
+var pFut=fetchJson(SEC_URL_FUTURES).then(function(j){
+var d=(j.securities&&j.securities.data)||[];
+var cols=(j.securities&&j.securities.columns)||[];
+var iSec=cols.indexOf('SECID'),iName=cols.indexOf('SHORTNAME'),iSecName=cols.indexOf('SECNAME');
+var list=[];
+d.forEach(function(r){
+var sec=String(r[iSec]),name=String(r[iName]||sec);
+var secName=String(r[iSecName]||'');
+if(!sec)return;
+var display=sec;
+if(name&&name!==sec)display=sec+' — '+name;
+list.push({sec:sec,name:display,type:'futures',market:'forts',fullName:secName});
+});
+return list;
+});
+return Promise.all([pStock,pFut]).then(function(results){
+var list=results[0].concat(results[1]);
+list.sort(function(a,b){
+var ra=priorityRank(a.sec),rb=priorityRank(b.sec);
+if(ra!==rb)return ra-rb;
+return a.sec.localeCompare(b.sec);
+});
 return list;
 });
 }
@@ -294,10 +227,11 @@ if(tf.iss===31)return 1/22;
 return 480/(tf.iss*(tf.agg||1));
 }
 
-function fetchRangeReverse(ticker,tf,fromStr,tillStr,maxRows){
+function fetchRangeReverse(ticker,tf,fromStr,tillStr,maxRows,instrumentType){
+var base=(instrumentType==='futures')?BASE_FUTURES:BASE_STOCK;
 var all=[];
 function fetchPage(start){
-var url=BASE+'/securities/'+encodeURIComponent(ticker)+'/candles.json?interval='+tf.iss+'&from='+fromStr+'&till='+tillStr+'&start='+start+'&iss.reverse=true&iss.meta=off';
+var url=base+'/securities/'+encodeURIComponent(ticker)+'/candles.json?interval='+tf.iss+'&from='+fromStr+'&till='+tillStr+'&start='+start+'&iss.reverse=true&iss.meta=off';
 return fetchJson(url).then(function(j){return j.candles;}).catch(function(){return null;});
 }
 function parsePage(c){
@@ -305,7 +239,7 @@ if(!c||!Array.isArray(c.data)||c.data.length===0)return [];
 var cols=c.columns||[];
 var iO=cols.indexOf('open'),iC=cols.indexOf('close'),iH=cols.indexOf('high'),iL=cols.indexOf('low'),iV=cols.indexOf('volume'),iB=cols.indexOf('begin');
 var out=[];
-for(var i=0;i<c.data.length;i++){var r=c.data[i];var ts=moexToMs(r.at(iB));if(!isFinite(ts))continue;out.push({t:ts,o:+r.at(iO),c:+r.at(iC),h:+r.at(iH),l:+r.at(iL),v:+r.at(iV)||0});}
+for(var i=0;i<c.data.length;i++){var r=c.data[i];var ts=moexToMs(r[iB]);if(!isFinite(ts))continue;out.push({t:ts,o:+r[iO],c:+r[iC],h:+r[iH],l:+r[iL],v:+r[iV]||0});}
 return out;
 }
 return fetchPage(0).then(function(firstPage){
@@ -327,7 +261,7 @@ return wave(PAGE_SIZE);
 });
 }
 
-function loadAll(ticker,tf,targetMax,onProgress){
+function loadAll(ticker,tf,targetMax,onProgress,instrumentType){
 var collected={};var today=todayStr();var cpd=candlesPerDay(tf);
 var startDays=Math.max(3,Math.ceil(1500/cpd*1.5));
 if(startDays>365*50)startDays=365*50;
@@ -335,7 +269,7 @@ function step(days){
 var fromStr=daysAgoStr(days);
 var stillNeed=targetMax-Object.keys(collected).length;
 var askMax=Math.max(stillNeed+800,1500);
-return fetchRangeReverse(ticker,tf,fromStr,today,askMax).then(function(batch){
+return fetchRangeReverse(ticker,tf,fromStr,today,askMax,instrumentType).then(function(batch){
 for(var i=0;i<batch.length;i++)collected[batch[i].t]=batch[i];
 var total=Object.keys(collected).length;
 if(onProgress)onProgress(total);
@@ -353,38 +287,11 @@ return arr;
 });
 }
 
-function loadTail(ticker,tf,nCandles){
+function loadTail(ticker,tf,nCandles,instrumentType){
 var cpd=candlesPerDay(tf);
 var days=Math.max(2,Math.ceil(nCandles/cpd*1.6));
 if(days>365*50)days=365*50;
-return fetchRangeReverse(ticker,tf,daysAgoStr(days),todayStr(),Math.max(nCandles*2,800));
-}
-
-function aggregate(candles,agg,srcMs){
-if(!agg||agg<=1)return candles;
-var res=[];
-var cur=null;
-var lastT=null;
-srcMs=srcMs||60000;
-var gapThreshold=Math.max(srcMs*1.5,srcMs+60000);
-var spanThreshold=srcMs*agg*1.5;
-for(var i=0;i<candles.length;i++){
-var c=candles[i];
-var needNew=!cur||(c.t-lastT>gapThreshold)||(cur.count>=agg)||(c.t-cur.t>spanThreshold);
-if(needNew){
-if(cur)res.push({t:cur.t,o:cur.o,c:cur.c,h:cur.h,l:cur.l,v:cur.v});
-cur={t:c.t,o:c.o,c:c.c,h:c.h,l:c.l,v:c.v||0,count:1};
-}else{
-cur.c=c.c;
-if(c.h>cur.h)cur.h=c.h;
-if(c.l<cur.l)cur.l=c.l;
-cur.v+=(c.v||0);
-cur.count++;
-}
-lastT=c.t;
-}
-if(cur)res.push({t:cur.t,o:cur.o,c:cur.c,h:cur.h,l:cur.l,v:cur.v});
-return res;
+return fetchRangeReverse(ticker,tf,daysAgoStr(days),todayStr(),Math.max(nCandles*2,800),instrumentType);
 }
 
 function computeEMA(values,period){
@@ -438,7 +345,8 @@ ticker:'VKCO',tfKey:'10m',candles:[],rawIss:[],ema20:[],ema200:[],
 ema20p:20,ema200p:200,
 view:{start:0,end:0},viewPx:{min:0,max:0},manualPx:false,
 loading:false,bgLoading:false,lastUpdate:0,lastRefreshAttempt:0,err:'',
-db:{enabled:false,boxp:10,thickness:1,boxes:[]}
+db:{enabled:false,boxp:10,thickness:1,boxes:[]},
+instrumentType:'stock'
 };
 var securities=[];
 var refreshTimer=null;
@@ -454,8 +362,8 @@ function saveUiCollapse(){try{localStorage.setItem('ui_collapse',JSON.stringify(
 function applyPanelState(){
 var header=document.querySelector('header');
 var btn=document.getElementById('btn-toggle-draw');
-if(uiCollapse.collapsed){header.classList.add('collapsed');}
-else{header.classList.remove('collapsed');}
+if(uiCollapse.collapsed){header.classList.add('only-ticker');}
+else{header.classList.remove('only-ticker');}
 if(btn){
 btn.textContent=uiCollapse.collapsed?'☰':'✕';
 btn.title=uiCollapse.collapsed?'Показать панель':'Скрыть панель';
@@ -466,6 +374,13 @@ function setupPanelToggle(){
 var btn=document.getElementById('btn-toggle-draw');
 if(!btn)return;
 btn.addEventListener('click',function(){
+uiCollapse.collapsed=!uiCollapse.collapsed;
+saveUiCollapse();
+applyPanelState();
+});
+var header=document.querySelector('header');
+header.addEventListener('contextmenu',function(e){
+e.preventDefault();
 uiCollapse.collapsed=!uiCollapse.collapsed;
 saveUiCollapse();
 applyPanelState();
@@ -630,8 +545,14 @@ function renderTickerOptions(filter){
 filter=filter||'';
 var sel=$('#ticker');
 var f=filter.trim().toLowerCase();
-var items=!f?securities.slice():securities.filter(function(s){return s.sec.toLowerCase().indexOf(f)>=0;});
-items.sort(function(a,b){var ra=priorityRank(a.sec),rb=priorityRank(b.sec);if(ra!==rb)return ra-rb;return a.sec.localeCompare(b.sec);});
+var items=!f?securities.slice():securities.filter(function(s){
+return s.sec.toLowerCase().indexOf(f)>=0||(s.name&&s.name.toLowerCase().indexOf(f)>=0);
+});
+items.sort(function(a,b){
+var ra=priorityRank(a.sec),rb=priorityRank(b.sec);
+if(ra!==rb)return ra-rb;
+return a.sec.localeCompare(b.sec);
+});
 var cur=state.ticker;
 sel.innerHTML=items.map(function(s){return '<option value="'+esc(s.sec)+'">'+esc(s.sec)+'</option>';}).join('');
 if(items.some(function(s){return s.sec===cur;}))sel.value=cur;
@@ -651,6 +572,8 @@ reloadChart();
 });
 $('#ticker').addEventListener('change',function(e){
 saveLines();state.ticker=e.target.value;
+var found=securities.find(function(s){return s.sec===state.ticker;});
+state.instrumentType=found?found.type:'stock';
 state.db.boxp=getBoxpForTicker(state.ticker);
 $('#db-len-inline').value=state.db.boxp;
 refreshDbLenFieldVisual();
@@ -660,10 +583,14 @@ $('#search').addEventListener('input',function(e){renderTickerOptions(e.target.v
 $('#search').addEventListener('keydown',function(e){
 if(e.key==='Enter'){
 var first=$('#ticker').options[0];
-if(first){saveLines();$('#ticker').value=first.value;state.ticker=first.value;
+if(first){
+saveLines();$('#ticker').value=first.value;state.ticker=first.value;
+var found=securities.find(function(s){return s.sec===state.ticker;});
+state.instrumentType=found?found.type:'stock';
 state.db.boxp=getBoxpForTicker(state.ticker);
 $('#db-len-inline').value=state.db.boxp;
-refreshDbLenFieldVisual();reloadChart();}
+refreshDbLenFieldVisual();reloadChart();
+}
 }
 });
 $('#btn-db').addEventListener('click',function(){
@@ -711,7 +638,6 @@ function candleCloseMs(){
 var tf=TF_BY_KEY[state.tfKey];
 var last=state.candles.length?state.candles.at(-1):null;
 if(!last)return 0;
-if(isForeign(state.ticker))return last.t+(tf.iss||10)*60*1000*(tf.agg||1);
 if(tf.iss===24){var md=new Date(last.t+MSK_OFFSET);var endMsk=Date.UTC(md.getUTCFullYear(),md.getUTCMonth(),md.getUTCDate(),END_HOUR_MSK,END_MIN_MSK,0,0);return endMsk-MSK_OFFSET;}
 if(tf.iss===7){var md=new Date(last.t+MSK_OFFSET);var dow=md.getUTCDay();var add=(5-dow+7)%7;var fri=Date.UTC(md.getUTCFullYear(),md.getUTCMonth(),md.getUTCDate()+add,END_HOUR_MSK,END_MIN_MSK,0,0);return fri-MSK_OFFSET;}
 if(tf.iss===31){var md=new Date(last.t+MSK_OFFSET);var endMonth=Date.UTC(md.getUTCFullYear(),md.getUTCMonth()+1,0,END_HOUR_MSK,END_MIN_MSK,0,0);return endMonth-MSK_OFFSET;}
@@ -731,8 +657,7 @@ else{
 var bg=state.bgLoading?' · <span style="color:var(--accent)">фон.догрузка…</span>':'';
 var ovl=getOverrideUntil(state.ticker);var ovStr='';
 if(ovl>0){var secLeft=Math.max(1,Math.ceil((ovl-Date.now())/1000));ovStr=' · <span style="color:var(--accent)">Darvas '+state.db.boxp+' (override, '+secLeft+'с)</span>';}
-var src=isForeign(state.ticker)?' · <span style="color:#4fc3f7">Yahoo</span>':'';
-setStatus('<b>'+esc(state.ticker)+'</b> '+price+' · '+state.candles.length+' св. · <b>'+range+'</b> · посл. '+lastTime+' · '+cd+bg+ovStr+src);
+setStatus('<b>'+esc(state.ticker)+'</b> '+price+' · '+state.candles.length+' св. · <b>'+range+'</b> · посл. '+lastTime+' · '+cd+bg+ovStr);
 }
 }
 
@@ -744,7 +669,7 @@ for(var j=0;j<tail.length;j++)map[tail[j].t]=tail[j];
 for(var k in map)merged.push(map[k]);
 merged.sort(function(a,b){return a.t-b.t;});
 state.rawIss=merged;
-state.candles=aggregate(merged,TF_BY_KEY[state.tfKey].agg,sourceIntervalMs(state.ticker,state.tfKey));
+state.candles=merged;
 }
 
 function refreshInBackground(gen,tf){
@@ -757,7 +682,7 @@ tStart=oldCandles[vs].t;tEnd=oldCandles[ve].t;
 }
 var wasAtEnd=(state.view.end>=oldCandles.length-2);
 state.bgLoading=true;refreshStatus();
-var loader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,MAX_CANDLES):loadAll(state.ticker,tf,MAX_CANDLES,null);
+var loader=loadAll(state.ticker,tf,MAX_CANDLES,null,state.instrumentType);
 loader.then(function(raw){
 if(gen!==loadGen)return;
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
@@ -768,7 +693,7 @@ for(var j=0;j<state.rawIss.length;j++)map[state.rawIss[j].t]=state.rawIss[j];
 var merged=[];for(var k in map)merged.push(map[k]);
 merged.sort(function(a,b){return a.t-b.t;});
 state.rawIss=merged;
-state.candles=aggregate(merged,tf.agg,sourceIntervalMs(state.ticker,state.tfKey));
+state.candles=merged;
 state.lastUpdate=Date.now();state.err='';
 remapLines();
 if(wasAtEnd){state.view.end=state.candles.length-1;state.view.start=Math.max(0,state.view.end-Math.min(120,state.candles.length));}
@@ -805,12 +730,12 @@ return;
 }
 state.loading=true;$('#loading').classList.remove('hide');
 setStatus('Загрузка '+esc(state.ticker)+' · '+tf.label+' …');
-var loader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,TAIL_CANDLES):loadTail(state.ticker,tf,TAIL_CANDLES);
+var loader=loadTail(state.ticker,tf,TAIL_CANDLES,state.instrumentType);
 loader.then(function(raw){
 if(gen!==loadGen)return;
 if(!raw.length)throw new Error('Нет данных по '+state.ticker);
 state.rawIss=raw;
-state.candles=aggregate(raw,tf.agg,sourceIntervalMs(state.ticker,state.tfKey));
+state.candles=raw;
 var n=state.candles.length;
 state.view.end=n-1;state.view.start=Math.max(0,n-Math.min(120,n));
 state.manualPx=false;state.viewPx={min:0,max:0};
@@ -833,15 +758,14 @@ function stopAutoRefresh(){if(refreshTimer){clearInterval(refreshTimer);refreshT
 function autoRefresh(){
 if(state.loading||state.bgLoading||!state.candles.length)return;
 if(drag||dragX||dragY||touchDrag||pinch||drawState.draggingPoint)return;
-var minInterval=isForeign(state.ticker)?REFRESH_MS_YAHOO:REFRESH_MS_MOEX;
-if(Date.now()-state.lastRefreshAttempt<minInterval)return;
+if(Date.now()-state.lastRefreshAttempt<REFRESH_MS_MOEX)return;
 state.lastRefreshAttempt=Date.now();
 var tickerAtStart=state.ticker,tfKeyAtStart=state.tfKey;
 var tf=TF_BY_KEY[state.tfKey];
 var oldLen=state.candles.length;
 var wasAtEnd=(state.view.end===oldLen-1);
 var visibleCount=state.view.end-state.view.start;
-var tailLoader=isForeign(state.ticker)?yahooFetchCandles(state.ticker,state.tfKey,600):loadTail(state.ticker,tf,600);
+var tailLoader=loadTail(state.ticker,tf,600,state.instrumentType);
 tailLoader.then(function(raw){
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
 if(!raw.length)return;
@@ -951,7 +875,6 @@ drawPriceTag(lastY,last.c,rect);
 ctx.font='12px sans-serif';ctx.textAlign='left';ctx.fillStyle=getCss('--muted');
 var visibleCount=e-s+1;
 var label=state.ticker+' · '+TF_BY_KEY[state.tfKey].label+' · '+visibleCount+' св.';
-if(isForeign(state.ticker))label+=' · Yahoo';
 if(state.manualPx)label+=' · Y-zoom';
 ctx.fillText(label,rect.x+6,rect.y+14);
 ctx.font='11px sans-serif';
@@ -1268,9 +1191,9 @@ resize();
 window.addEventListener('resize',resize);
 loadSecurities().then(function(list){
 securities=list;
-if(securities.some(function(s){return s.sec==='VKCO';}))state.ticker='VKCO';
-else if(securities.some(function(s){return s.sec==='SBER';}))state.ticker='SBER';
-else if(securities.length)state.ticker=securities[0].sec;
+if(securities.some(function(s){return s.sec==='VKCO';})){state.ticker='VKCO';state.instrumentType='stock';}
+else if(securities.some(function(s){return s.sec==='SBER';})){state.ticker='SBER';state.instrumentType='stock';}
+else if(securities.length){state.ticker=securities[0].sec;state.instrumentType=securities[0].type;}
 renderTickerOptions();
 $('#ticker').value=state.ticker;
 state.db.boxp=getBoxpForTicker(state.ticker);
