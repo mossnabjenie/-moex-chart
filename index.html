@@ -44,6 +44,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .color-btn.active{border-color:#fff !important;box-shadow:0 0 0 2px #000 inset}
 .ema-ctrl{display:flex;gap:6px;align-items:center}
 .ema-ctrl span{color:var(--muted);font-size:11px}
+.ema-ctrl input{width:52px;text-align:center}
 #darvas-hint{position:absolute;bottom:28px;right:12px;font-size:10px;color:var(--muted);background:rgba(8,10,14,.78);padding:2px 6px;border-radius:4px;pointer-events:none;z-index:2;white-space:nowrap}
 </style>
 </head>
@@ -60,6 +61,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <button id="btn-db" class="btn-db-main" title="Вкл/выкл Darvas Box">📦 Darvas</button>
 <input type="number" id="db-len-inline" min="2" max="200" value="10" title="Длина бокса Darvas. Ручное изменение действует 1 минуту.">
 <button class="draw-btn" id="btn-draw-line" title="Режим линии (ЛКМ → ЛКМ). ПКМ — вкл/выкл">✏ Линия</button>
+<button class="draw-btn" id="btn-draw-brush" title="Кисть — свободное рисование, зажав ЛКМ">✎ Кисть</button>
 <div class="color-swatches" id="color-swatches">
 <button class="color-btn active" data-color="#ffeb3b" style="background:#ffeb3b" title="Жёлтый"></button>
 <button class="color-btn" data-color="#2196f3" style="background:#2196f3" title="Синий"></button>
@@ -68,11 +70,11 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <button class="color-btn" data-color="#ffffff" style="background:#ffffff" title="Белый"></button>
 <button class="color-btn" data-color="#ff9800" style="background:#ff9800" title="Оранжевый"></button>
 </div>
-<button class="draw-btn" id="btn-delete-line" title="Удалить выделенную линию (Delete)">🗑 Удалить</button>
+<button class="draw-btn" id="btn-delete-line" title="Удалить выделенное (Delete)">🗑 Удалить</button>
 <div class="ema-ctrl">
 <span>EMA</span>
-<input type="number" id="ema20-inline" min="1" max="1000" value="20" title="Период EMA (белая)" style="width:58px;text-align:center">
-<input type="number" id="ema200-inline" min="1" max="1000" value="200" title="Период EMA (голубая)" style="width:58px;text-align:center">
+<input type="number" id="ema20-inline" min="1" max="1000" value="20" title="Период EMA (белая)">
+<input type="number" id="ema200-inline" min="1" max="1000" value="200" title="Период EMA (голубая)">
 </div>
 <div id="status">Загрузка…</div>
 </div>
@@ -105,6 +107,7 @@ var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securit
 var DB_DEFAULTS={VKCO:24,AFKS:30,X5:33,FIVE:33,OZON:39,SMLT:40};
 var BOX_OVERRIDE_MS = 60000;
 
+/* Убраны 1w и 1M */
 var TF_LIST=[
 {key:'10m',label:'10м',iss:10,agg:1},
 {key:'15m',label:'15м',iss:1,agg:15},
@@ -112,9 +115,7 @@ var TF_LIST=[
 {key:'1h',label:'1ч',iss:60,agg:1},
 {key:'2h',label:'2ч',iss:60,agg:2},
 {key:'4h',label:'4ч',iss:60,agg:4},
-{key:'1d',label:'1Д',iss:24,agg:1},
-{key:'1w',label:'1Н',iss:7,agg:1},
-{key:'1M',label:'1М',iss:31,agg:1}
+{key:'1d',label:'1Д',iss:24,agg:1}
 ];
 var TF_BY_KEY={};TF_LIST.forEach(function(t){TF_BY_KEY[t.key]=t;});
 
@@ -399,7 +400,12 @@ for(var i=0;i<keys.length-MEM_CACHE_MAX;i++)delete memCache[keys[i]];
 
 var drawState={mode:null,color:'#ffeb3b',pendingPoint:null,selectedId:null,draggingPoint:null,nextId:1};
 var lines=[];
+/* Кисть: свободное рисование */
+var brushState={strokes:[],selectedId:null,drawing:null,nextId:1};
+
 function linesStorageKey(ticker){return 'moex_lines_v2_'+ticker;}
+function brushStorageKey(ticker){return 'moex_brush_v1_'+ticker;}
+
 function nearestCandleTime(i){var c=state.candles;if(!c||!c.length)return null;var idx=Math.round(i);if(idx<0)idx=0;if(idx>c.length-1)idx=c.length-1;return c[idx].t;}
 function timeToIndex(t){
 var c=state.candles;if(!c||!c.length)return null;
@@ -411,6 +417,7 @@ while(lo<=hi){var mid=(lo+hi)>>1;if(c[mid].t===t)return mid;if(c[mid].t<t)lo=mid
 var a=Math.max(0,lo-1),b=Math.min(c.length-1,lo);
 return (Math.abs(c[a].t-t)<=Math.abs(c[b].t-t))?a:b;
 }
+
 function remapLines(){
 for(var i=0;i<lines.length;i++){
 var ln=lines[i];
@@ -446,7 +453,68 @@ lines.push({id:drawState.nextId++,i1:i1,p1:it.p1,t1:it.t1,i2:i2,p2:it.p2,t2:it.t
 }
 }catch(e){}
 }
-function updateDrawUi(){$('#btn-draw-line').classList.toggle('active',drawState.mode==='line');}
+
+/* ---- Кисть: точка {t, frac, i, p} — t эталон, frac под-свечная доля, i кэш ---- */
+function makeBrushPoint(i, p){
+var c=state.candles;
+if(!c||!c.length)return null;
+var rounded=Math.round(i);
+var clamped=Math.max(0,Math.min(c.length-1,rounded));
+return {t:c[clamped].t,frac:i-clamped,i:i,p:p};
+}
+function saveBrushStrokes(){
+try{
+if(!state.candles.length)return;
+var arr=[];
+for(var i=0;i<brushState.strokes.length;i++){
+var s=brushState.strokes[i];
+if(!s.points||s.points.length<2)continue;
+var pts=[];
+for(var j=0;j<s.points.length;j++){
+var pt=s.points[j];
+pts.push({t:pt.t,frac:pt.frac,p:pt.p});
+}
+arr.push({points:pts,color:s.color});
+}
+localStorage.setItem(brushStorageKey(state.ticker),JSON.stringify(arr));
+}catch(e){}
+}
+function loadBrushStrokes(ticker){
+brushState.strokes=[];brushState.selectedId=null;brushState.drawing=null;
+try{
+var raw=localStorage.getItem(brushStorageKey(ticker));
+if(!raw)return;
+var arr=JSON.parse(raw);if(!Array.isArray(arr))return;
+for(var i=0;i<arr.length;i++){
+var it=arr[i];if(!it||!Array.isArray(it.points))continue;
+var pts=[];
+for(var j=0;j<it.points.length;j++){
+var src=it.points[j];if(!src)continue;
+var bi=timeToIndex(src.t);
+if(bi==null)continue;
+var fr=src.frac||0;
+pts.push({t:src.t,frac:fr,i:bi+fr,p:src.p});
+}
+if(pts.length<2)continue;
+brushState.strokes.push({id:brushState.nextId++,points:pts,color:it.color||'#ffeb3b'});
+}
+}catch(e){}
+}
+function remapBrushStrokes(){
+for(var i=0;i<brushState.strokes.length;i++){
+var s=brushState.strokes[i];if(!s.points)continue;
+for(var j=0;j<s.points.length;j++){
+var pt=s.points[j];
+var bi=timeToIndex(pt.t);
+if(bi!=null)pt.i=bi+(pt.frac||0);
+}
+}
+}
+
+function updateDrawUi(){
+$('#btn-draw-line').classList.toggle('active',drawState.mode==='line');
+$('#btn-draw-brush').classList.toggle('active',drawState.mode==='brush');
+}
 function pxToData(px,py,rect,rng){
 var viewSpan=Math.max(1,state.view.end-state.view.start);
 var i=state.view.start+((px-rect.x)/rect.w)*viewSpan;
@@ -467,6 +535,21 @@ var ln=lines[i];
 var x1=rect.x+(ln.i1-state.view.start)/viewSpan*rect.w,y1=yForPrice(ln.p1,rect,rng);
 var x2=rect.x+(ln.i2-state.view.start)/viewSpan*rect.w,y2=yForPrice(ln.p2,rect,rng);
 if(pointToSegmentDist(px,py,x1,y1,x2,y2)<8)return ln;
+}
+return null;
+}
+function hitTestBrush(px,py,rect,rng){
+var viewStart=state.view.start;
+var viewSpan=Math.max(1,state.view.end-viewStart);
+var slot=rect.w/viewSpan;
+for(var i=brushState.strokes.length-1;i>=0;i--){
+var s=brushState.strokes[i];var pts=s.points;
+if(!pts||pts.length<2)continue;
+for(var j=0;j<pts.length-1;j++){
+var x1=rect.x+(pts[j].i-viewStart+0.5)*slot,y1=yForPrice(pts[j].p,rect,rng);
+var x2=rect.x+(pts[j+1].i-viewStart+0.5)*slot,y2=yForPrice(pts[j+1].p,rect,rng);
+if(pointToSegmentDist(px,py,x1,y1,x2,y2)<8)return s;
+}
 }
 return null;
 }
@@ -512,10 +595,59 @@ ctx.save();ctx.fillStyle=drawState.color;
 ctx.beginPath();ctx.arc(x1,y1,4,0,Math.PI*2);ctx.fill();ctx.restore();
 }
 }
+function drawBrushStrokes(rect,rng){
+var viewStart=state.view.start;
+var viewSpan=Math.max(1,state.view.end-viewStart);
+var slot=rect.w/viewSpan;
+function strokeOne(s,isSel){
+var pts=s.points;if(!pts||!pts.length)return;
+ctx.save();
+ctx.strokeStyle=s.color;
+ctx.lineWidth=isSel?3.5:2.5;
+ctx.lineCap='round';ctx.lineJoin='round';
+ctx.beginPath();
+for(var j=0;j<pts.length;j++){
+var pt=pts[j];
+var x=rect.x+(pt.i-viewStart+0.5)*slot,y=yForPrice(pt.p,rect,rng);
+if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+}
+if(pts.length===1){
+var p0=pts[0];
+var x0=rect.x+(p0.i-viewStart+0.5)*slot,y0=yForPrice(p0.p,rect,rng);
+ctx.arc(x0,y0,1.5,0,Math.PI*2);ctx.fillStyle=s.color;ctx.fill();
+}
+ctx.stroke();
+ctx.restore();
+}
+for(var i=0;i<brushState.strokes.length;i++){
+var s=brushState.strokes[i];
+strokeOne(s, s.id===brushState.selectedId);
+}
+if(brushState.drawing){
+strokeOne(brushState.drawing,false);
+}
+}
+function deleteSelectedDrawings(){
+var did=false;
+if(drawState.selectedId){
+lines=lines.filter(function(l){return l.id!==drawState.selectedId;});
+drawState.selectedId=null;drawState.draggingPoint=null;saveLines();did=true;
+}
+if(brushState.selectedId){
+brushState.strokes=brushState.strokes.filter(function(s){return s.id!==brushState.selectedId;});
+brushState.selectedId=null;saveBrushStrokes();did=true;
+}
+if(did)draw();
+}
 function setupDrawUi(){
 $('#btn-draw-line').addEventListener('click',function(){
 drawState.mode=(drawState.mode==='line')?null:'line';
 drawState.pendingPoint=null;updateDrawUi();draw();
+});
+$('#btn-draw-brush').addEventListener('click',function(){
+drawState.mode=(drawState.mode==='brush')?null:'brush';
+drawState.pendingPoint=null;brushState.selectedId=null;drawState.selectedId=null;
+updateDrawUi();draw();
 });
 var cbtns=document.querySelectorAll('.color-btn');
 for(var i=0;i<cbtns.length;i++){
@@ -526,18 +658,13 @@ e.target.classList.add('active');
 drawState.color=e.target.dataset.color;
 });
 }
-$('#btn-delete-line').addEventListener('click',function(){
-if(drawState.selectedId){
-lines=lines.filter(function(l){return l.id!==drawState.selectedId;});
-drawState.selectedId=null;drawState.draggingPoint=null;saveLines();draw();
-}
-});
+$('#btn-delete-line').addEventListener('click',function(){deleteSelectedDrawings();});
 window.addEventListener('keydown',function(e){
 if(e.key!=='Delete'&&e.key!=='Backspace')return;
 if(document.activeElement&&(document.activeElement.tagName==='INPUT'||document.activeElement.tagName==='SELECT'))return;
-if(!drawState.selectedId)return;
-lines=lines.filter(function(l){return l.id!==drawState.selectedId;});
-drawState.selectedId=null;saveLines();draw();e.preventDefault();
+if(!drawState.selectedId&&!brushState.selectedId)return;
+deleteSelectedDrawings();
+e.preventDefault();
 });
 }
 
@@ -565,13 +692,13 @@ tfs.innerHTML=TF_LIST.map(function(t){return '<button data-tf="'+t.key+'" class=
 tfs.addEventListener('click',function(e){
 var b=e.target.closest('button[data-tf]');if(!b)return;
 var key=b.dataset.tf;if(key===state.tfKey)return;
-saveLines();state.tfKey=key;
+saveLines();saveBrushStrokes();state.tfKey=key;
 var btns=tfs.querySelectorAll('button');
 for(var i=0;i<btns.length;i++){btns[i].classList.toggle('active',btns[i].dataset.tf===key);}
 reloadChart();
 });
 $('#ticker').addEventListener('change',function(e){
-saveLines();state.ticker=e.target.value;
+saveLines();saveBrushStrokes();state.ticker=e.target.value;
 var found=securities.find(function(s){return s.sec===state.ticker;});
 state.instrumentType=found?found.type:'stock';
 state.db.boxp=getBoxpForTicker(state.ticker);
@@ -584,7 +711,7 @@ $('#search').addEventListener('keydown',function(e){
 if(e.key==='Enter'){
 var first=$('#ticker').options[0];
 if(first){
-saveLines();$('#ticker').value=first.value;state.ticker=first.value;
+saveLines();saveBrushStrokes();$('#ticker').value=first.value;state.ticker=first.value;
 var found=securities.find(function(s){return s.sec===state.ticker;});
 state.instrumentType=found?found.type:'stock';
 state.db.boxp=getBoxpForTicker(state.ticker);
@@ -696,6 +823,7 @@ state.rawIss=merged;
 state.candles=merged;
 state.lastUpdate=Date.now();state.err='';
 remapLines();
+remapBrushStrokes();
 if(wasAtEnd){state.view.end=state.candles.length-1;state.view.start=Math.max(0,state.view.end-Math.min(120,state.candles.length));}
 else if(tStart!=null&&tEnd!=null){var ni=timeToIndex(tStart),nj=timeToIndex(tEnd);if(ni!=null&&nj!=null&&nj>ni){state.view.start=ni;state.view.end=nj;}}
 recomputeIndicators();updateMemCache();refreshStatus();draw();
@@ -722,7 +850,7 @@ state.view.end=n-1;state.view.start=Math.max(0,n-Math.min(120,n));
 state.manualPx=false;state.viewPx={min:0,max:0};
 state.lastUpdate=cached.lastUpdate;
 state.loading=false;$('#loading').classList.add('hide');
-recomputeIndicators();loadLinesForTicker(state.ticker);
+recomputeIndicators();loadLinesForTicker(state.ticker);loadBrushStrokes(state.ticker);
 refreshStatus();draw();
 if(Date.now()-cached.lastUpdate<MEM_CACHE_FRESH_MS)autoRefresh();
 else refreshInBackground(gen,tf);
@@ -740,7 +868,7 @@ var n=state.candles.length;
 state.view.end=n-1;state.view.start=Math.max(0,n-Math.min(120,n));
 state.manualPx=false;state.viewPx={min:0,max:0};
 state.lastUpdate=Date.now();
-recomputeIndicators();loadLinesForTicker(state.ticker);updateMemCache();
+recomputeIndicators();loadLinesForTicker(state.ticker);loadBrushStrokes(state.ticker);updateMemCache();
 refreshStatus();draw();
 state.loading=false;$('#loading').classList.add('hide');
 refreshInBackground(gen,tf);
@@ -757,7 +885,7 @@ function stopAutoRefresh(){if(refreshTimer){clearInterval(refreshTimer);refreshT
 
 function autoRefresh(){
 if(state.loading||state.bgLoading||!state.candles.length)return;
-if(drag||dragX||dragY||touchDrag||pinch||drawState.draggingPoint)return;
+if(drag||dragX||dragY||touchDrag||pinch||drawState.draggingPoint||brushState.drawing||drawState.pendingPoint)return;
 if(Date.now()-state.lastRefreshAttempt<REFRESH_MS_MOEX)return;
 state.lastRefreshAttempt=Date.now();
 var tickerAtStart=state.ticker,tfKeyAtStart=state.tfKey;
@@ -870,6 +998,7 @@ if(bw>=2)ctx.fillRect(cx-bw/2,top,bw,hh);else ctx.fillRect(cx,top,1,hh);
 drawEMA(rect,rng,viewStart,viewEnd,viewSpan,state.ema200,EMA200_COLOR,EMA200_WIDTH);
 drawEMA(rect,rng,viewStart,viewEnd,viewSpan,state.ema20,EMA20_COLOR,EMA20_WIDTH);
 drawLines(rect,rng);
+drawBrushStrokes(rect,rng);
 var lastIdx=e,last=c[lastIdx],lastY=yForPrice(last.c,rect,rng);
 drawPriceTag(lastY,last.c,rect);
 ctx.font='12px sans-serif';ctx.textAlign='left';ctx.fillStyle=getCss('--muted');
@@ -961,6 +1090,7 @@ ctx.fillText(fmtNum(p),axisX+4,y+4);ctx.restore();
 var hover={active:false,x:0,y:0,inPlot:false};
 
 function updateCursor(mx,my){
+if(brushState.drawing){cv.style.cursor='crosshair';return;}
 if(drawState.draggingPoint){cv.style.cursor='grabbing';return;}
 if(dragY){cv.style.cursor='ns-resize';return;}
 if(dragX){cv.style.cursor='ew-resize';return;}
@@ -970,7 +1100,7 @@ if(mx>=rect.x&&mx<=rect.x+rect.w&&my>=rect.y&&my<=rect.y+rect.h&&drawState.selec
 var rngP=priceRange();
 if(hitTestPoint(mx,my,rect,rngP)){cv.style.cursor='grab';return;}
 }
-if(drawState.mode==='line'){cv.style.cursor='crosshair';return;}
+if(drawState.mode==='line'||drawState.mode==='brush'){cv.style.cursor='crosshair';return;}
 if(mx>=axisX&&my>=rect.y&&my<=rect.y+rect.h){cv.style.cursor='ns-resize';return;}
 if(my>=rect.y+rect.h&&my<=cssH&&mx>=rect.x&&mx<=axisX){cv.style.cursor='ew-resize';return;}
 cv.style.cursor='crosshair';
@@ -990,8 +1120,8 @@ hover.active=false;hover.inPlot=false;$('#ohlc').style.display='none';draw();cv.
 cv.addEventListener('contextmenu',function(e){
 e.preventDefault();
 if(drawState.pendingPoint){drawState.pendingPoint=null;draw();return;}
-if(drawState.mode==='line'){drawState.mode=null;updateDrawUi();draw();return;}
-drawState.mode='line';drawState.selectedId=null;updateDrawUi();draw();
+if(drawState.mode==='line'||drawState.mode==='brush'){drawState.mode=null;updateDrawUi();draw();return;}
+drawState.mode='line';drawState.selectedId=null;brushState.selectedId=null;updateDrawUi();draw();
 });
 
 function updateHoverCandle(){
@@ -1077,10 +1207,24 @@ drawState.pendingPoint=null;saveLines();
 }
 draw();e.preventDefault();return;
 }
-if(drawState.mode!=='line'&&mx>=rect.x&&mx<=rect.x+rect.w&&my>=rect.y&&my<=rect.y+rect.h){
-var rngHit=priceRange(),hit=hitTestLine(mx,my,rect,rngHit);
-if(hit){drawState.selectedId=hit.id;draw();return;}
-else if(drawState.selectedId){drawState.selectedId=null;draw();}
+/* Кисть: старт нового штриха */
+if(drawState.mode==='brush'&&mx>=rect.x&&mx<=rect.x+rect.w&&my>=rect.y&&my<=rect.y+rect.h){
+var rngB=priceRange(),dpB=pxToData(mx,my,rect,rngB);
+var pB=makeBrushPoint(dpB.i,dpB.p);
+if(pB){
+brushState.drawing={points:[pB],color:drawState.color};
+brushState.selectedId=null;drawState.selectedId=null;drawState.pendingPoint=null;
+draw();
+}
+e.preventDefault();return;
+}
+if(drawState.mode!=='line'&&drawState.mode!=='brush'&&mx>=rect.x&&mx<=rect.x+rect.w&&my>=rect.y&&my<=rect.y+rect.h){
+var rngHit=priceRange();
+var hit=hitTestLine(mx,my,rect,rngHit);
+if(hit){drawState.selectedId=hit.id;brushState.selectedId=null;draw();return;}
+var bHit=hitTestBrush(mx,my,rect,rngHit);
+if(bHit){brushState.selectedId=bHit.id;drawState.selectedId=null;draw();return;}
+if(drawState.selectedId||brushState.selectedId){drawState.selectedId=null;brushState.selectedId=null;draw();}
 }
 if(mx<rect.x||mx>rect.x+rect.w)return;
 if(my<rect.y||my>rect.y+rect.h)return;
@@ -1090,6 +1234,22 @@ cv.style.cursor='grabbing';
 });
 
 window.addEventListener('mousemove',function(e){
+if(brushState.drawing){
+var rr=cv.getBoundingClientRect(),mxW=e.clientX-rr.left,myW=e.clientY-rr.top;
+var rectW=plotRect(),rngW=priceRange(),dpW=pxToData(mxW,myW,rectW,rngW);
+var newPt=makeBrushPoint(dpW.i,dpW.p);
+if(newPt){
+var last=brushState.drawing.points[brushState.drawing.points.length-1];
+var slot=rectW.w/Math.max(1,state.view.end-state.view.start);
+var dpx=(newPt.i-last.i)*slot;
+var dpy=yForPrice(newPt.p,rectW,rngW)-yForPrice(last.p,rectW,rngW);
+if(Math.hypot(dpx,dpy)>2){
+brushState.drawing.points.push(newPt);
+draw();
+}
+}
+return;
+}
 if(drawState.draggingPoint){
 var rr=cv.getBoundingClientRect(),mxW=e.clientX-rr.left,myW=e.clientY-rr.top;
 var rectW=plotRect(),rngW=priceRange(),dpW=pxToData(mxW,myW,rectW,rngW);
@@ -1136,6 +1296,18 @@ draw();
 });
 
 window.addEventListener('mouseup',function(){
+if(brushState.drawing){
+if(brushState.drawing.points.length>=2){
+brushState.strokes.push({
+id:brushState.nextId++,
+points:brushState.drawing.points,
+color:brushState.drawing.color
+});
+saveBrushStrokes();
+}
+brushState.drawing=null;
+draw();
+}
 drag=null;dragY=null;dragX=null;
 if(drawState.draggingPoint){drawState.draggingPoint=null;saveLines();}
 cv.style.cursor='crosshair';
@@ -1214,7 +1386,7 @@ if(state.db.enabled){state.db.boxes=computeDarvas(state.candles,state.db.boxp);}
 refreshDbLenFieldVisual();
 if(state.candles.length){
 refreshStatus();
-if(!drag&&!dragY&&!dragX&&!touchDrag&&!drawState.draggingPoint)draw();
+if(!drag&&!dragY&&!dragX&&!touchDrag&&!drawState.draggingPoint&&!brushState.drawing)draw();
 }
 },1000);
 }).catch(function(e){
