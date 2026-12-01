@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/
 #app{display:flex;flex-direction:column;height:100%}
 header{display:flex;gap:4px;align-items:center;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5;position:relative}
 #btn-toggle-draw{flex-shrink:0;padding:4px 9px !important;font-weight:700 !important;font-size:14px !important;line-height:1;min-width:32px}
-#ticker{flex-shrink:0;max-width:160px}
+#ticker{flex-shrink:0;width:78px;max-width:78px}
 header.only-ticker > *:not(#ticker){display:none !important}
 #header-content{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 #header-content::-webkit-scrollbar{height:5px}
@@ -32,7 +32,6 @@ button.active{background:var(--accent);color:#111;border-color:var(--accent);fon
 .btn-db-main.active{background:linear-gradient(135deg,#4a525e,#333a44) !important;color:#e6ebf2 !important;border-color:#5a6470 !important}
 #db-len-inline{width:46px !important;text-align:center;padding:5px 3px !important;font-weight:600}
 #db-len-inline.temp-override{border-color:var(--accent) !important;color:var(--accent) !important}
-#status{font-size:11px;color:var(--muted);text-align:right;white-space:nowrap;margin-left:auto;padding-left:4px}
 #chartWrap{position:relative;flex:1;min-height:0}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 #ohlc{position:absolute;top:8px;left:8px;background:rgba(8,10,14,.85);border:1px solid #1c2230;border-radius:6px;padding:5px 8px;font-size:11px;pointer-events:none;display:none;white-space:nowrap;line-height:1.5}
@@ -76,7 +75,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <button class="color-btn" data-color="#ff9800" style="background:#ff9800" title="Оранжевый"></button>
 </div>
 <button class="draw-btn" id="btn-delete-line" title="Удалить выделенное (Delete)">🗑 Удалить</button>
-<div id="status">Загрузка…</div>
 </div>
 </header>
 
@@ -144,7 +142,8 @@ if(sec==='VKCO')return 0;
 if(sec==='OZON')return 1;
 if(sec==='AFKS')return 2;
 if(sec==='X5'||sec==='FIVE')return 3;
-if(sec==='SMLT')return 4;
+if(sec==='MX')return 4;
+if(sec==='SMLT')return 5;
 return 100000;
 }
 
@@ -756,8 +755,6 @@ var e200=$('#ema200-inline');if(e200)e200.value=state.ema200p;
 function saveDbSettings(){try{localStorage.setItem('db_enabled',state.db.enabled?'1':'0');}catch(e){}}
 function loadDbSettings(){try{if(localStorage.getItem('db_enabled')==='1')state.db.enabled=true;}catch(e){};$('#btn-db').classList.toggle('active',state.db.enabled);}
 
-function setStatus(html,isErr){var el=$('#status');el.innerHTML=html;el.style.color=isErr?'#ef5350':'';}
-
 function candleCloseMs(){
 var tf=TF_BY_KEY[state.tfKey];
 var last=state.candles.length?state.candles.at(-1):null;
@@ -768,22 +765,7 @@ if(tf.iss===31){var md=new Date(last.t+MSK_OFFSET);var endMonth=Date.UTC(md.getU
 return last.t+tf.iss*60*1000*(tf.agg||1);
 }
 
-function refreshStatus(){
-var first=state.candles.length?state.candles[0]:null;
-var last=state.candles.length?state.candles.at(-1):null;
-var price=last?fmtNum(last.c):'—';
-var range=first&&last?(fmtShort(first.t)+'→'+fmtShort(last.t)):'—';
-var lastTime=last?fmtHm(last.t):'—';
-var cd='—';
-if(state.candles.length){var diff=candleCloseMs()-Date.now();if(diff>0)cd='закр. через '+fmtCountdown(diff);else if(diff<0)cd='<span style="color:#ef5350">разрыв '+fmtCountdown(-diff)+'</span>';}
-if(state.err){setStatus('<span style="color:#ef5350">Ошибка: '+esc(state.err)+'</span>',true);}
-else{
-var bg=state.bgLoading?' · <span style="color:var(--accent)">фон.догрузка…</span>':'';
-var ovl=getOverrideUntil(state.ticker);var ovStr='';
-if(ovl>0){var secLeft=Math.max(1,Math.ceil((ovl-Date.now())/1000));ovStr=' · <span style="color:var(--accent)">Darvas '+state.db.boxp+' (override, '+secLeft+'с)</span>';}
-setStatus('<b>'+esc(state.ticker)+'</b> '+price+' · '+state.candles.length+' св. · <b>'+range+'</b> · посл. '+lastTime+' · '+cd+bg+ovStr);
-}
-}
+/* refreshStatus удалён — статус-строка убрана */
 
 function mergeTail(tail){
 if(!tail||!tail.length)return;
@@ -805,7 +787,7 @@ var ve=Math.max(0,Math.min(oldCandles.length-1,Math.ceil(state.view.end)));
 tStart=oldCandles[vs].t;tEnd=oldCandles[ve].t;
 }
 var wasAtEnd=(state.view.end>=oldCandles.length-2);
-state.bgLoading=true;refreshStatus();
+state.bgLoading=true;
 var loader=loadAll(state.ticker,tf,MAX_CANDLES,null,state.instrumentType);
 loader.then(function(raw){
 if(gen!==loadGen)return;
@@ -823,11 +805,11 @@ remapLines();
 remapBrushStrokes();
 if(wasAtEnd){state.view.end=state.candles.length-1;state.view.start=Math.max(0,state.view.end-Math.min(120,state.candles.length));}
 else if(tStart!=null&&tEnd!=null){var ni=timeToIndex(tStart),nj=timeToIndex(tEnd);if(ni!=null&&nj!=null&&nj>ni){state.view.start=ni;state.view.end=nj;}}
-recomputeIndicators();updateMemCache();refreshStatus();draw();
+recomputeIndicators();updateMemCache();draw();
 }).catch(function(e){}).then(function(){
 if(gen!==loadGen)return;
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
-state.bgLoading=false;refreshStatus();
+state.bgLoading=false;
 });
 }
 
@@ -848,13 +830,12 @@ state.manualPx=false;state.viewPx={min:0,max:0};
 state.lastUpdate=cached.lastUpdate;
 state.loading=false;$('#loading').classList.add('hide');
 recomputeIndicators();loadLinesForTicker(state.ticker);loadBrushStrokes(state.ticker);
-refreshStatus();draw();
+draw();
 if(Date.now()-cached.lastUpdate<MEM_CACHE_FRESH_MS)autoRefresh();
 else refreshInBackground(gen,tf);
 return;
 }
 state.loading=true;$('#loading').classList.remove('hide');
-setStatus('Загрузка '+esc(state.ticker)+' · '+tf.label+' …');
 var loader=loadTail(state.ticker,tf,TAIL_CANDLES,state.instrumentType);
 loader.then(function(raw){
 if(gen!==loadGen)return;
@@ -866,13 +847,13 @@ state.view.end=n-1;state.view.start=Math.max(0,n-Math.min(120,n));
 state.manualPx=false;state.viewPx={min:0,max:0};
 state.lastUpdate=Date.now();
 recomputeIndicators();loadLinesForTicker(state.ticker);loadBrushStrokes(state.ticker);updateMemCache();
-refreshStatus();draw();
+draw();
 state.loading=false;$('#loading').classList.add('hide');
 refreshInBackground(gen,tf);
 }).catch(function(e){
 if(gen!==loadGen)return;
 state.err=(e&&e.message)?e.message:String(e);
-refreshStatus();console.error(e);
+console.error(e);
 state.loading=false;$('#loading').classList.add('hide');draw();
 });
 }
@@ -899,10 +880,10 @@ var newLen=state.candles.length;
 if(wasAtEnd&&newLen>0){var newEnd=newLen-1;var newStart=newEnd-visibleCount;var clamped=clampView(newStart,newEnd);state.view.start=clamped.start;state.view.end=clamped.end;}
 recomputeIndicators();
 state.lastUpdate=Date.now();state.err='';
-updateMemCache();refreshStatus();draw();
+updateMemCache();draw();
 }).catch(function(e){
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
-state.err=(e&&e.message)?e.message:String(e);refreshStatus();
+state.err=(e&&e.message)?e.message:String(e);
 });
 }
 
@@ -1381,13 +1362,12 @@ if(state.db.enabled){state.db.boxes=computeDarvas(state.candles,state.db.boxp);}
 }
 refreshDbLenFieldVisual();
 if(state.candles.length){
-refreshStatus();
 if(!drag&&!dragY&&!dragX&&!touchDrag&&!drawState.draggingPoint&&!brushState.drawing)draw();
 }
 },1000);
 }).catch(function(e){
 state.err=(e&&e.message)?e.message:String(e);
-refreshStatus();console.error(e);
+console.error(e);
 });
 }
 init();
