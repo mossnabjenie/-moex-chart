@@ -138,11 +138,12 @@ function fmtShort(ts){var d=new Date(ts);return pad2(d.getDate())+'.'+pad2(d.get
 function fmtHm(ts){var d=new Date(ts);return pad2(d.getHours())+':'+pad2(d.getMinutes());}
 
 function priorityRank(sec){
+function priorityRank(sec){
 if(sec==='VKCO')return 0;
 if(sec==='OZON')return 1;
 if(sec==='AFKS')return 2;
 if(sec==='X5'||sec==='FIVE')return 3;
-if(sec==='MX')return 4;
+if(sec==='IMOEXF'||sec==='MX')return 4;
 if(sec==='SMLT')return 5;
 return 100000;
 }
