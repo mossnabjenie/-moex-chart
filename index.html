@@ -334,7 +334,8 @@ ema20p:20,ema200p:200,
 view:{start:0,end:0},viewPx:{min:0,max:0},manualPx:false,
 loading:false,bgLoading:false,lastUpdate:0,lastRefreshAttempt:0,err:'',
 db:{enabled:false,boxp:10,thickness:1,boxes:[]},
-instrumentType:'stock'
+instrumentType:'stock',
+stickToEnd:true
 };
 var securities=[];
 var refreshTimer=null;
@@ -744,7 +745,7 @@ var e200=$('#ema200-inline');if(e200)e200.value=state.ema200p;
 function saveDbSettings(){try{localStorage.setItem('db_enabled',state.db.enabled?'1':'0');}catch(e){}}
 function loadDbSettings(){try{if(localStorage.getItem('db_enabled')==='1')state.db.enabled=true;}catch(e){};$('#btn-db').classList.toggle('active',state.db.enabled);}
 
-/* Применяет вид к последним свечам */
+/* Ставит вид на последние свечи; при stickToEnd — жёстко держит конец */
 function snapViewToEnd(){
 var n=state.candles.length;
 if(n<=0){state.view.start=0;state.view.end=0;return;}
@@ -769,10 +770,9 @@ state.candles=merged;
 function refreshInBackground(gen,tf){
 var tickerAtStart=state.ticker,tfKeyAtStart=state.tfKey;
 var oldCandles=state.candles;
-/* был ли пользователь у конца — определяем по последней свече */
 var wasAtEnd=(oldCandles.length===0)||(state.view.end>=oldCandles.length-2);
 var tStart=null,tEnd=null;
-if(!wasAtEnd&&oldCandles.length){
+if(!state.stickToEnd&&!wasAtEnd&&oldCandles.length){
 var vs=Math.max(0,Math.min(oldCandles.length-1,Math.floor(state.view.start)));
 var ve=Math.max(0,Math.min(oldCandles.length-1,Math.ceil(state.view.end)));
 tStart=oldCandles[vs].t;tEnd=oldCandles[ve].t;
@@ -793,8 +793,7 @@ state.candles=merged;
 state.lastUpdate=Date.now();state.err='';
 remapLines();
 remapBrushStrokes();
-if(wasAtEnd){
-/* всегда прилипаем к последней свече, не восстанавливаем старый диапазон */
+if(state.stickToEnd||wasAtEnd){
 snapViewToEnd();
 }else if(tStart!=null&&tEnd!=null){
 var ni=timeToIndex(tStart),nj=timeToIndex(tEnd);
@@ -811,6 +810,7 @@ state.bgLoading=false;
 function reloadChart(){
 var gen=++loadGen;
 state.err='';
+state.stickToEnd=true;
 state.db.boxp=getBoxpForTicker(state.ticker);
 $('#db-len-inline').value=state.db.boxp;
 refreshDbLenFieldVisual();
@@ -860,7 +860,6 @@ state.lastRefreshAttempt=Date.now();
 var tickerAtStart=state.ticker,tfKeyAtStart=state.tfKey;
 var tf=TF_BY_KEY[state.tfKey];
 var oldLen=state.candles.length;
-/* если пользователь у конца — после обновления тоже у конца */
 var wasAtEnd=(state.view.end>=oldLen-2);
 var visibleCount=state.view.end-state.view.start;
 var tailLoader=loadTail(state.ticker,tf,600,state.instrumentType);
@@ -869,7 +868,7 @@ if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
 if(!raw.length)return;
 mergeTail(raw);
 var newLen=state.candles.length;
-if(wasAtEnd&&newLen>0){
+if(state.stickToEnd||wasAtEnd){
 var newEnd=newLen-1;
 var newStart=newEnd-visibleCount;
 var clamped=clampView(newStart,newEnd);
@@ -1137,6 +1136,7 @@ state.manualPx=true;state.viewPx={min:newMin,max:newMax};draw();
 
 cv.addEventListener('wheel',function(e){
 e.preventDefault();
+state.stickToEnd=false;
 var r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
 var rect=plotRect(),axisX=priceAxisX(rect);
 var factor=e.deltaY>0?1.15:0.87;
@@ -1164,13 +1164,13 @@ if(hitPt){drawState.draggingPoint={lineId:hitPt.line.id,which:hitPt.which};cv.st
 if(mx>=axisX&&my>=rect.y&&my<=rect.y+rect.h){
 var rng=priceRange(),clampY=Math.max(rect.y,Math.min(rect.y+rect.h,my));
 dragY={startY:e.clientY,anchorPrice:priceForY(clampY,rect,rng),startMin:rng.min,startMax:rng.max};
-cv.style.cursor='ns-resize';e.preventDefault();return;
+cv.style.cursor='ns-resize';e.preventDefault();state.stickToEnd=false;return;
 }
 if(my>=rect.y+rect.h&&my<=cssH&&mx>=rect.x&&mx<=axisX){
 var n=state.view.end-state.view.start;if(n<=0)return;
 var rel=Math.max(0,Math.min(1,(mx-rect.x)/rect.w));
 dragX={startX:e.clientX,rel:rel,anchorIdx:state.view.start+rel*n,n:n};
-cv.style.cursor='ew-resize';e.preventDefault();return;
+cv.style.cursor='ew-resize';e.preventDefault();state.stickToEnd=false;return;
 }
 if(drawState.mode==='line'&&mx>=rect.x&&mx<=rect.x+rect.w&&my>=rect.y&&my<=rect.y+rect.h){
 var rngD=priceRange(),dp=pxToData(mx,my,rect,rngD);
@@ -1205,6 +1205,7 @@ if(my<rect.y||my>rect.y+rect.h)return;
 var rngStart=priceRange();
 drag={x:e.clientX,y:e.clientY,start:state.view.start,end:state.view.end,pxMin:rngStart.min,pxMax:rngStart.max,pxSpan:(rngStart.max-rngStart.min)||1};
 cv.style.cursor='grabbing';
+state.stickToEnd=false;
 });
 
 window.addEventListener('mousemove',function(e){
@@ -1294,11 +1295,13 @@ var r=cv.getBoundingClientRect();
 if(e.touches.length===1){
 var t0=e.touches[0],rngT=priceRange();
 touchDrag={x:t0.clientX-r.left,y:t0.clientY-r.top,start:state.view.start,end:state.view.end,pxMin:rngT.min,pxMax:rngT.max,pxSpan:(rngT.max-rngT.min)||1};
+state.stickToEnd=false;
 hover.active=true;hover.x=t0.clientX-r.left;hover.y=t0.clientY-r.top;
 updateHoverCandle();draw();
 }else if(e.touches.length===2){
 pinch={d:touchDist(e.touches[0],e.touches[1]),n:state.view.end-state.view.start,mid:(e.touches[0].clientX+e.touches[1].clientX)/2-r.left,start:state.view.start,end:state.view.end};
 touchDrag=null;
+state.stickToEnd=false;
 }
 },{passive:true});
 cv.addEventListener('touchmove',function(e){
