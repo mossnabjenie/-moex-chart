@@ -165,17 +165,6 @@ if(until>0){el.classList.add('temp-override');var l=Math.max(1,Math.ceil((until-
 else{el.classList.remove('temp-override');el.title='Длина бокса Darvas. Ручное изменение действует 1 минуту.';}
 }
 
-function fmtCountdown(ms){
-if(ms===0)return '—';
-var neg=ms<0,a=Math.abs(ms),s=Math.floor(a/1000);
-var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;
-var str;
-if(h>=24)str=Math.floor(h/24)+'д '+pad2(h%24)+':'+pad2(m)+':'+pad2(sec);
-else if(h>0)str=pad2(h)+':'+pad2(m)+':'+pad2(sec);
-else str=pad2(m)+':'+pad2(sec);
-return neg?'−'+str:str;
-}
-
 function fetchJson(url){
 return new Promise(function(resolve,reject){
 var ctrl=new AbortController();
@@ -755,17 +744,16 @@ var e200=$('#ema200-inline');if(e200)e200.value=state.ema200p;
 function saveDbSettings(){try{localStorage.setItem('db_enabled',state.db.enabled?'1':'0');}catch(e){}}
 function loadDbSettings(){try{if(localStorage.getItem('db_enabled')==='1')state.db.enabled=true;}catch(e){};$('#btn-db').classList.toggle('active',state.db.enabled);}
 
-function candleCloseMs(){
-var tf=TF_BY_KEY[state.tfKey];
-var last=state.candles.length?state.candles.at(-1):null;
-if(!last)return 0;
-if(tf.iss===24){var md=new Date(last.t+MSK_OFFSET);var endMsk=Date.UTC(md.getUTCFullYear(),md.getUTCMonth(),md.getUTCDate(),END_HOUR_MSK,END_MIN_MSK,0,0);return endMsk-MSK_OFFSET;}
-if(tf.iss===7){var md=new Date(last.t+MSK_OFFSET);var dow=md.getUTCDay();var add=(5-dow+7)%7;var fri=Date.UTC(md.getUTCFullYear(),md.getUTCMonth(),md.getUTCDate()+add,END_HOUR_MSK,END_MIN_MSK,0,0);return fri-MSK_OFFSET;}
-if(tf.iss===31){var md=new Date(last.t+MSK_OFFSET);var endMonth=Date.UTC(md.getUTCFullYear(),md.getUTCMonth()+1,0,END_HOUR_MSK,END_MIN_MSK,0,0);return endMonth-MSK_OFFSET;}
-return last.t+tf.iss*60*1000*(tf.agg||1);
+/* Применяет вид к последним свечам */
+function snapViewToEnd(){
+var n=state.candles.length;
+if(n<=0){state.view.start=0;state.view.end=0;return;}
+var span=Math.max(10,Math.min(120,n));
+state.view.end=n-1;
+state.view.start=Math.max(0,n-span);
+state.manualPx=false;
+state.viewPx={min:0,max:0};
 }
-
-/* refreshStatus удалён — статус-строка убрана */
 
 function mergeTail(tail){
 if(!tail||!tail.length)return;
@@ -780,13 +768,15 @@ state.candles=merged;
 
 function refreshInBackground(gen,tf){
 var tickerAtStart=state.ticker,tfKeyAtStart=state.tfKey;
-var oldCandles=state.candles;var tStart=null,tEnd=null;
-if(oldCandles.length){
+var oldCandles=state.candles;
+/* был ли пользователь у конца — определяем по последней свече */
+var wasAtEnd=(oldCandles.length===0)||(state.view.end>=oldCandles.length-2);
+var tStart=null,tEnd=null;
+if(!wasAtEnd&&oldCandles.length){
 var vs=Math.max(0,Math.min(oldCandles.length-1,Math.floor(state.view.start)));
 var ve=Math.max(0,Math.min(oldCandles.length-1,Math.ceil(state.view.end)));
 tStart=oldCandles[vs].t;tEnd=oldCandles[ve].t;
 }
-var wasAtEnd=(state.view.end>=oldCandles.length-2);
 state.bgLoading=true;
 var loader=loadAll(state.ticker,tf,MAX_CANDLES,null,state.instrumentType);
 loader.then(function(raw){
@@ -803,8 +793,13 @@ state.candles=merged;
 state.lastUpdate=Date.now();state.err='';
 remapLines();
 remapBrushStrokes();
-if(wasAtEnd){state.view.end=state.candles.length-1;state.view.start=Math.max(0,state.view.end-Math.min(120,state.candles.length));}
-else if(tStart!=null&&tEnd!=null){var ni=timeToIndex(tStart),nj=timeToIndex(tEnd);if(ni!=null&&nj!=null&&nj>ni){state.view.start=ni;state.view.end=nj;}}
+if(wasAtEnd){
+/* всегда прилипаем к последней свече, не восстанавливаем старый диапазон */
+snapViewToEnd();
+}else if(tStart!=null&&tEnd!=null){
+var ni=timeToIndex(tStart),nj=timeToIndex(tEnd);
+if(ni!=null&&nj!=null&&nj>ni){state.view.start=ni;state.view.end=nj;}
+}
 recomputeIndicators();updateMemCache();draw();
 }).catch(function(e){}).then(function(){
 if(gen!==loadGen)return;
@@ -824,9 +819,7 @@ var cacheKey=state.ticker+'|'+state.tfKey;
 var cached=memCache[cacheKey];
 if(cached&&cached.candles&&cached.candles.length){
 state.rawIss=cached.rawIss;state.candles=cached.candles;
-var n=state.candles.length;
-state.view.end=n-1;state.view.start=Math.max(0,n-Math.min(120,n));
-state.manualPx=false;state.viewPx={min:0,max:0};
+snapViewToEnd();
 state.lastUpdate=cached.lastUpdate;
 state.loading=false;$('#loading').classList.add('hide');
 recomputeIndicators();loadLinesForTicker(state.ticker);loadBrushStrokes(state.ticker);
@@ -842,9 +835,7 @@ if(gen!==loadGen)return;
 if(!raw.length)throw new Error('Нет данных по '+state.ticker);
 state.rawIss=raw;
 state.candles=raw;
-var n=state.candles.length;
-state.view.end=n-1;state.view.start=Math.max(0,n-Math.min(120,n));
-state.manualPx=false;state.viewPx={min:0,max:0};
+snapViewToEnd();
 state.lastUpdate=Date.now();
 recomputeIndicators();loadLinesForTicker(state.ticker);loadBrushStrokes(state.ticker);updateMemCache();
 draw();
@@ -869,7 +860,8 @@ state.lastRefreshAttempt=Date.now();
 var tickerAtStart=state.ticker,tfKeyAtStart=state.tfKey;
 var tf=TF_BY_KEY[state.tfKey];
 var oldLen=state.candles.length;
-var wasAtEnd=(state.view.end===oldLen-1);
+/* если пользователь у конца — после обновления тоже у конца */
+var wasAtEnd=(state.view.end>=oldLen-2);
 var visibleCount=state.view.end-state.view.start;
 var tailLoader=loadTail(state.ticker,tf,600,state.instrumentType);
 tailLoader.then(function(raw){
@@ -877,7 +869,12 @@ if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
 if(!raw.length)return;
 mergeTail(raw);
 var newLen=state.candles.length;
-if(wasAtEnd&&newLen>0){var newEnd=newLen-1;var newStart=newEnd-visibleCount;var clamped=clampView(newStart,newEnd);state.view.start=clamped.start;state.view.end=clamped.end;}
+if(wasAtEnd&&newLen>0){
+var newEnd=newLen-1;
+var newStart=newEnd-visibleCount;
+var clamped=clampView(newStart,newEnd);
+state.view.start=clamped.start;state.view.end=clamped.end;
+}
 recomputeIndicators();
 state.lastUpdate=Date.now();state.err='';
 updateMemCache();draw();
