@@ -81,7 +81,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <div id="chartWrap">
 <canvas id="cv"></canvas>
 <div id="ohlc"></div>
-<div id="darvas-hint">Darvas: VKCO 24 · AFKS 30 · X5 33 · OZON 39 · SMLT 40</div>
+<div id="darvas-hint">Darvas: VKCO 24 · AFKS 30 · X5 33 · OZON 39 ·  40</div>
 <div id="loading">Загрузка графика…</div>
 </div>
 </div>
@@ -102,7 +102,7 @@ var BASE_FUTURES='https://iss.moex.com/iss/engines/futures/markets/forts/boards/
 var SEC_URL_STOCK=BASE_STOCK+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
 var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,SECNAME,LASTTRADEDATE,ASSETCODE,SECTYPE';
 
-var DB_DEFAULTS={VKCO:24,AFKS:30,X5:33,FIVE:33,OZON:39,SMLT:40};
+var DB_DEFAULTS={VKCO:24,AFKS:30,X5:33,FIVE:33,OZON:39,IMOEXF:5};
 var BOX_OVERRIDE_MS = 60000;
 
 var TF_LIST=[
