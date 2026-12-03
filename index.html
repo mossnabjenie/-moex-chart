@@ -745,7 +745,6 @@ var e200=$('#ema200-inline');if(e200)e200.value=state.ema200p;
 function saveDbSettings(){try{localStorage.setItem('db_enabled',state.db.enabled?'1':'0');}catch(e){}}
 function loadDbSettings(){try{if(localStorage.getItem('db_enabled')==='1')state.db.enabled=true;}catch(e){};$('#btn-db').classList.toggle('active',state.db.enabled);}
 
-/* Ставит вид на последние свечи; при stickToEnd — жёстко держит конец */
 function snapViewToEnd(){
 var n=state.candles.length;
 if(n<=0){state.view.start=0;state.view.end=0;return;}
@@ -800,7 +799,13 @@ var ni=timeToIndex(tStart),nj=timeToIndex(tEnd);
 if(ni!=null&&nj!=null&&nj>ni){state.view.start=ni;state.view.end=nj;}
 }
 recomputeIndicators();updateMemCache();draw();
-}).catch(function(e){}).then(function(){
+state.loading=false;$('#loading').classList.add('hide');
+}).catch(function(e){
+if(gen!==loadGen)return;
+if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
+state.loading=false;$('#loading').classList.add('hide');
+draw();
+}).then(function(){
 if(gen!==loadGen)return;
 if(state.ticker!==tickerAtStart||state.tfKey!==tfKeyAtStart)return;
 state.bgLoading=false;
@@ -838,8 +843,7 @@ state.candles=raw;
 snapViewToEnd();
 state.lastUpdate=Date.now();
 recomputeIndicators();loadLinesForTicker(state.ticker);loadBrushStrokes(state.ticker);updateMemCache();
-draw();
-state.loading=false;$('#loading').classList.add('hide');
+/* НЕ рисуем и НЕ скрываем #loading — ждём полную загрузку в refreshInBackground */
 refreshInBackground(gen,tf);
 }).catch(function(e){
 if(gen!==loadGen)return;
