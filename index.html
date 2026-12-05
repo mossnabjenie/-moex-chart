@@ -16,7 +16,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/
 header{display:flex;gap:4px;align-items:center;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5;position:relative}
 #btn-toggle-draw{flex-shrink:0;padding:4px 9px !important;font-weight:700 !important;font-size:14px !important;line-height:1;min-width:32px}
 #ticker{flex-shrink:0;width:78px;max-width:78px}
-header.only-ticker > *:not(#ticker){display:none !important}
+header.only-ticker > *:not(#ticker):not(#db-len-inline){display:none !important}
+header.only-ticker > #db-len-inline{display:inline-block !important}
 #header-content{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 #header-content::-webkit-scrollbar{height:5px}
 #header-content::-webkit-scrollbar-thumb{background:#2a323d;border-radius:3px}
@@ -30,7 +31,7 @@ button.active{background:var(--accent);color:#111;border-color:var(--accent);fon
 .tfs button{padding:4px 6px;min-width:32px}
 .btn-db-main{padding:5px 8px !important;font-weight:700 !important;font-size:12px !important;border:2px solid #2a323d !important}
 .btn-db-main.active{background:linear-gradient(135deg,#4a525e,#333a44) !important;color:#e6ebf2 !important;border-color:#5a6470 !important}
-#db-len-inline{width:46px !important;text-align:center;padding:5px 3px !important;font-weight:600}
+#db-len-inline{width:46px !important;text-align:center;padding:5px 3px !important;font-weight:600;flex-shrink:0}
 #db-len-inline.temp-override{border-color:var(--accent) !important;color:var(--accent) !important}
 #chartWrap{position:relative;flex:1;min-height:0}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
@@ -54,6 +55,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <header>
 <button id="btn-toggle-draw" title="Скрыть/показать панель">✕</button>
 <select id="ticker" title="Выбор тикера"></select>
+<input type="number" id="db-len-inline" min="2" max="200" value="10" title="Длина бокса Darvas. Ручное изменение действует 5 минут.">
 <div id="header-content">
 <input id="search" placeholder="поиск" autocomplete="off">
 <div class="ema-ctrl">
@@ -63,7 +65,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 </div>
 <div class="tfs" id="tfs"></div>
 <button id="btn-db" class="btn-db-main" title="Вкл/выкл Darvas Box">📦 Darvas</button>
-<input type="number" id="db-len-inline" min="2" max="200" value="10" title="Длина бокса Darvas. Ручное изменение действует 1 минуту.">
 <button class="draw-btn" id="btn-draw-line" title="Режим линии (ЛКМ → ЛКМ). ПКМ — вкл/выкл">✏ Линия</button>
 <button class="draw-btn" id="btn-draw-brush" title="Кисть — свободное рисование, зажав ЛКМ">✎ Кисть</button>
 <div class="color-swatches" id="color-swatches">
@@ -81,7 +82,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <div id="chartWrap">
 <canvas id="cv"></canvas>
 <div id="ohlc"></div>
-<div id="darvas-hint">Darvas: VKCO 24 · AFKS 30 · X5 33 · OZON 39 · IMOEXF 5</div>
+<div id="darvas-hint">Darvas: VKCO 23 · AFKS 30 · X5 33 · OZON 39 · SMLT 40</div>
 <div id="loading">Загрузка графика…</div>
 </div>
 </div>
@@ -102,8 +103,8 @@ var BASE_FUTURES='https://iss.moex.com/iss/engines/futures/markets/forts/boards/
 var SEC_URL_STOCK=BASE_STOCK+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
 var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,SECNAME,LASTTRADEDATE,ASSETCODE,SECTYPE';
 
-var DB_DEFAULTS={VKCO:24,AFKS:30,X5:33,FIVE:33,OZON:39,IMOEXF:5};
-var BOX_OVERRIDE_MS = 60000;
+var DB_DEFAULTS={VKCO:23,AFKS:30,X5:33,FIVE:33,OZON:39,SMLT:40};
+var BOX_OVERRIDE_MS = 300000;
 
 var TF_LIST=[
 {key:'10m',label:'10м',iss:10,agg:1},
@@ -162,7 +163,7 @@ function refreshDbLenFieldVisual(){
 var el=$('#db-len-inline');if(!el)return;
 var until=getOverrideUntil(state.ticker);
 if(until>0){el.classList.add('temp-override');var l=Math.max(1,Math.ceil((until-Date.now())/1000));el.title='Изменено вручную: '+state.db.boxp+' (вернётся через '+l+' сек)';}
-else{el.classList.remove('temp-override');el.title='Длина бокса Darvas. Ручное изменение действует 1 минуту.';}
+else{el.classList.remove('temp-override');el.title='Длина бокса Darvas. Ручное изменение действует 5 минут.';}
 }
 
 function fetchJson(url){
