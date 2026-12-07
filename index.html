@@ -434,7 +434,7 @@ var gain=audioCtx.createGain();
 osc.type='sine';
 osc.frequency.value=880;
 gain.gain.setValueAtTime(0.0001,now+i*0.22);
-gain.gain.exponentialRampToValueAtTime(0.25,now+i*0.22+0.02);
+gain.gain.exponentialRampToValueAtTime(0.8,now+i*0.22+0.02);
 gain.gain.exponentialRampToValueAtTime(0.0001,now+i*0.22+0.18);
 osc.connect(gain);gain.connect(audioCtx.destination);
 osc.start(now+i*0.22);osc.stop(now+i*0.22+0.2);
