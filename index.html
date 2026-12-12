@@ -65,8 +65,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 </div>
 <div class="tfs" id="tfs"></div>
 <button id="btn-db" class="btn-db-main" title="Вкл/выкл Darvas Box">📦 Darvas</button>
-<button class="draw-btn" id="btn-draw-line" title="Режим линии (ЛКМ → ЛКМ). ПКМ — вкл/выкл">✏ Линия</button>
-<button class="draw-btn" id="btn-draw-brush" title="Кисть — свободное рисование, зажав ЛКМ">✎ Кисть</button>
+<button class="draw-btn" id="btn-draw-line" title="Режим линии — только кнопкой">✏ Линия</button>
+<button class="draw-btn" id="btn-draw-brush" title="Кисть — только кнопкой">✎ Кисть</button>
 <div class="color-swatches" id="color-swatches">
 <button class="color-btn active" data-color="#ffeb3b" style="background:#ffeb3b" title="Жёлтый"></button>
 <button class="color-btn" data-color="#2196f3" style="background:#2196f3" title="Синий"></button>
@@ -140,9 +140,8 @@ function fmtHm(ts){var d=new Date(ts);return pad2(d.getHours())+':'+pad2(d.getMi
 
 function priorityRank(sec){
 if(sec==='VKCO')return 0;
-if(sec==='AFKS')return 1;
-if(sec==='X5'||sec==='FIVE')return 2;
-if(sec==='OZON')return 3;
+if(sec==='OZON')return 1;
+if(sec==='AFKS')return 2;
 return 100000;
 }
 
@@ -1199,12 +1198,12 @@ updateHoverCandle();draw();updateCursor(mx,my);
 cv.addEventListener('mouseleave',function(){
 hover.active=false;hover.inPlot=false;$('#ohlc').style.display='none';draw();cv.style.cursor='crosshair';
 });
+/* ПКМ: только удаление выделенного алерта. Переключение режимов рисования — только кнопками */
 cv.addEventListener('contextmenu',function(e){
 e.preventDefault();
 var r=cv.getBoundingClientRect();
 var mx=e.clientX-r.left,my=e.clientY-r.top;
 var rect=plotRect(),rng=priceRange();
-/* right click deletes selected alert */
 if(alertState.selectedId){
 var selAlert=null;
 for(var i=0;i<alerts.length;i++){if(alerts[i].id===alertState.selectedId){selAlert=alerts[i];break;}}
@@ -1216,9 +1215,6 @@ alertState.selectedId=null;saveAlerts();draw();return;
 }
 }
 }
-if(drawState.pendingPoint){drawState.pendingPoint=null;draw();return;}
-if(drawState.mode==='line'||drawState.mode==='brush'){drawState.mode=null;updateDrawUi();draw();return;}
-drawState.mode='line';drawState.selectedId=null;brushState.selectedId=null;alertState.selectedId=null;updateDrawUi();draw();
 });
 
 /* Double click creates alert */
