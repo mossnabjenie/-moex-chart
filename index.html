@@ -65,8 +65,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 </div>
 <div class="tfs" id="tfs"></div>
 <button id="btn-db" class="btn-db-main" title="Вкл/выкл Darvas Box">📦 Darvas</button>
-<button class="draw-btn" id="btn-draw-line" title="Режим линии (ЛКМ → ЛКМ). ПКМ — вкл/выкл">✏ Линия</button>
-<button class="draw-btn" id="btn-draw-brush" title="Кисть — свободное рисование, зажав ЛКМ">✎ Кисть</button>
+<button class="draw-btn" id="btn-draw-line" title="Режим линии — только кнопкой">✏ Линия</button>
+<button class="draw-btn" id="btn-draw-brush" title="Кисть — только кнопкой">✎ Кисть</button>
 <div class="color-swatches" id="color-swatches">
 <button class="color-btn active" data-color="#ffeb3b" style="background:#ffeb3b" title="Жёлтый"></button>
 <button class="color-btn" data-color="#2196f3" style="background:#2196f3" title="Синий"></button>
@@ -128,21 +128,31 @@ var MSK_OFFSET=3*3600*1000;
 var END_HOUR_MSK=23,END_MIN_MSK=50;
 var EMA20_COLOR='#ffffff',EMA20_WIDTH=1.5,EMA200_COLOR='#00bcd4',EMA200_WIDTH=1.5;
 
-var $=function(s){return document.querySelector(s);};
-function pad2(n){return (n<10?'0':'')+n;}
-function moexToMs(b){return Date.parse(String(b).replace(' ','T')+'+03:00');}
-function fmtNum(v){return v==null?'—':(+v).toFixed(Math.abs(v)<10?3:2);}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function todayStr(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
-function daysAgoStr(n){var d=new Date(Date.now()-n*86400000);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
-function fmtShort(ts){var d=new Date(ts);return pad2(d.getDate())+'.'+pad2(d.getMonth()+1)+'.'+String(d.getFullYear()).slice(-2);}
-function fmtHm(ts){var d=new Date(ts);return pad2(d.getHours())+':'+pad2(d.getMinutes());}
+/* NASDAQ top-100 (по капитализации / известности, набор для селектора) */
+var NASDAQ_TOP100 = {
+AAPL:'Apple',MSFT:'Microsoft',NVDA:'NVIDIA',AMZN:'Amazon',GOOGL:'Alphabet A',GOOG:'Alphabet C',
+META:'Meta',TSLA:'Tesla',AVGO:'Broadcom',PEP:'PepsiCo',COST:'Costco',ADBE:'Adobe',CSCO:'Cisco',
+NFLX:'Netflix',AMD:'AMD',INTC:'Intel',QCOM:'Qualcomm',TXN:'Texas Instruments',AMAT:'Applied Materials',
+MU:'Micron',LRCX:'Lam Research',KLAC:'KLA',ADI:'Analog Devices',MRVL:'Marvell',ASML:'ASML',
+PYPL:'PayPal',SBUX:'Starbucks',MDLZ:'Mondelez',GILD:'Gilead',AMGN:'Amgen',BKNG:'Booking',
+ISRG:'Intuitive Surgical',VRTX:'Vertex',REGN:'Regeneron',LULU:'Lululemon',PANW:'Palo Alto',
+CRWD:'CrowdStrike',SNPS:'Synopsys',CDNS:'Cadence',FTNT:'Fortinet',ADSK:'Autodesk',WDAY:'Workday',
+TEAM:'Atlassian',DDOG:'Datadog',ZS:'Zscaler',MRNA:'Moderna',DXCM:'DexCom',IDXX:'Idexx',
+ILMN:'Illumina',BIIB:'Biogen',EA:'Electronic Arts',TTWO:'Take-Two',ATVI:'Activision',
+CHTR:'Charter',CMCSA:'Comcast',TMUS:'T-Mobile',T:'AT&T',VZ:'Verizon',
+CSX:'CSX',PCAR:'PACCAR',ORLY:'O\'Reilly',AZN:'AstraZeneca',ROST:'Ross Stores',
+CTAS:'Cintas',PAYX:'Paychex',FAST:'Fastenal',ODFL:'Old Dominion',VRSK:'Verisk',
+CPRT:'Copart',KDP:'Keurig Dr Pepper',MNST:'Monster',KHC:'Kraft Heinz',MDLZ2:'',
+MELI:'MercadoLibre',JD:'JD.com',BIDU:'Baidu',NTES:'NetEase',PDD:'PDD',
+ABNB:'Airbnb',DASH:'DoorDash',UBER:'Uber',LYFT:'Lyft',COIN:'Coinbase',
+HOOD:'Robinhood',SOFI:'SoFi',PLTR:'Palantir',SNOW:'Snowflake',CRM:'Salesforce',
+NOW:'ServiceNow',INTU:'Intuit',IBM:'IBM',ORCL:'Oracle',SAP:'SAP'
+};
 
 function priorityRank(sec){
 if(sec==='VKCO')return 0;
-if(sec==='AFKS')return 1;
-if(sec==='X5'||sec==='FIVE')return 2;
-if(sec==='OZON')return 3;
+if(sec==='OZON')return 1;
+if(sec==='AFKS')return 2;
 return 100000;
 }
 
@@ -198,12 +208,28 @@ return list;
 });
 return Promise.all([pStock,pFut]).then(function(results){
 var list=results[0].concat(results[1]);
-list.sort(function(a,b){
+/* Оставляем: все российские (stock/futures с MOEX) + NASDAQ top100 */
+var filtered=[];
+var seen={};
+for(var i=0;i<list.length;i++){
+var it=list[i];
+if(seen[it.sec])continue;
+if(it.type==='stock'||it.type==='futures'){filtered.push(it);seen[it.sec]=1;continue;}
+if(NASDAQ_TOP100[it.sec]){filtered.push(it);seen[it.sec]=1;}
+}
+/* Добавим NASDAQ top100, которых нет в MOEX-списке (как справочные тикеры) */
+for(var t in NASDAQ_TOP100){
+if(!seen[t]){
+filtered.push({sec:t,name:NASDAQ_TOP100[t],type:'nasdaq',market:'nasdaq'});
+seen[t]=1;
+}
+}
+filtered.sort(function(a,b){
 var ra=priorityRank(a.sec),rb=priorityRank(b.sec);
 if(ra!==rb)return ra-rb;
 return a.sec.localeCompare(b.sec);
 });
-return list;
+return filtered;
 });
 }
 
@@ -393,12 +419,16 @@ var brushState={strokes:[],selectedId:null,drawing:null,nextId:1};
 var alertState={selectedId:null,nextId:1};
 var alerts=[];
 var audioCtx=null;
-var alertSoundPlayed={};
 
-function alertsStorageKey(ticker){return 'moex_alerts_v1_'+ticker;}
+function alertsStorageKey(ticker){return 'moex_alerts_v2_'+ticker;}
 function saveAlerts(){
 try{
-var arr=alerts.map(function(a){return {price:a.price,triggered:a.triggered};});
+var arr=alerts.map(function(a){return {
+price:a.price,
+triggered:a.triggered,
+createdAt:a.createdAt,
+baseline:a.baseline
+};});
 localStorage.setItem(alertsStorageKey(state.ticker),JSON.stringify(arr));
 }catch(e){}
 }
@@ -411,7 +441,13 @@ var arr=JSON.parse(raw);
 if(!Array.isArray(arr))return;
 for(var i=0;i<arr.length;i++){
 var it=arr[i];if(!it||!isFinite(it.price))continue;
-alerts.push({id:alertState.nextId++,price:+it.price,triggered:!!it.triggered});
+alerts.push({
+id:alertState.nextId++,
+price:+it.price,
+triggered:!!it.triggered,
+createdAt:+it.createdAt||0,
+baseline:isFinite(it.baseline)?+it.baseline:null
+});
 }
 }catch(e){}
 }
@@ -443,12 +479,24 @@ osc.start(now+i*0.22);osc.stop(now+i*0.22+0.2);
 }
 function checkAlerts(){
 if(!alerts.length||!state.candles.length)return;
-var last=state.candles[state.candles.length-1];
+var c=state.candles;
+var last=c[c.length-1];
 var hitAny=false;
 for(var i=0;i<alerts.length;i++){
 var a=alerts[i];
 if(a.triggered)continue;
-var hit=(last.h>a.price)||(last.c>a.price);
+/* Только свечи после установки */
+if(a.createdAt>0 && last.t < a.createdAt)continue;
+/* Нет baseline — не срабатывает (не должно быть, но на всякий) */
+if(a.baseline==null || !isFinite(a.baseline))continue;
+var hit=false;
+if(a.baseline>a.price){
+/* цена была ВЫШЕ линии → ждём, когда упадёт до линии */
+if(last.l<=a.price && last.c<=a.price) hit=true;
+}else if(a.baseline<a.price){
+/* цена была НИЖЕ линии → ждём, когда поднимется до линии */
+if(last.h>=a.price && last.c>=a.price) hit=true;
+}
 if(hit){a.triggered=true;hitAny=true;}
 }
 if(hitAny){saveAlerts();playAlertSound();}
@@ -1199,12 +1247,12 @@ updateHoverCandle();draw();updateCursor(mx,my);
 cv.addEventListener('mouseleave',function(){
 hover.active=false;hover.inPlot=false;$('#ohlc').style.display='none';draw();cv.style.cursor='crosshair';
 });
+/* ПКМ: только удаление выделенного алерта. Переключение режимов рисования — только кнопками */
 cv.addEventListener('contextmenu',function(e){
 e.preventDefault();
 var r=cv.getBoundingClientRect();
 var mx=e.clientX-r.left,my=e.clientY-r.top;
 var rect=plotRect(),rng=priceRange();
-/* right click deletes selected alert */
 if(alertState.selectedId){
 var selAlert=null;
 for(var i=0;i<alerts.length;i++){if(alerts[i].id===alertState.selectedId){selAlert=alerts[i];break;}}
@@ -1216,9 +1264,6 @@ alertState.selectedId=null;saveAlerts();draw();return;
 }
 }
 }
-if(drawState.pendingPoint){drawState.pendingPoint=null;draw();return;}
-if(drawState.mode==='line'||drawState.mode==='brush'){drawState.mode=null;updateDrawUi();draw();return;}
-drawState.mode='line';drawState.selectedId=null;brushState.selectedId=null;alertState.selectedId=null;updateDrawUi();draw();
 });
 
 /* Double click creates alert */
@@ -1229,7 +1274,15 @@ var rect=plotRect();
 if(mx<rect.x||mx>rect.x+rect.w||my<rect.y||my>rect.y+rect.h)return;
 var rng=priceRange();
 var price=priceForY(my,rect,rng);
-alerts.push({id:alertState.nextId++,price:price,triggered:false});
+var last=state.candles.length?state.candles[state.candles.length-1]:null;
+var baseline=last?last.c:null;
+alerts.push({
+id:alertState.nextId++,
+price:price,
+triggered:false,
+createdAt:Date.now(),
+baseline:baseline
+});
 saveAlerts();
 ensureAudio();
 draw();
