@@ -128,7 +128,7 @@ var MSK_OFFSET=3*3600*1000;
 var END_HOUR_MSK=23,END_MIN_MSK=50;
 var EMA20_COLOR='#ffffff',EMA20_WIDTH=1.5,EMA200_COLOR='#00bcd4',EMA200_WIDTH=1.5;
 
-/* NASDAQ top-100 (по капитализации / известности, набор для селектора) */
+/* NASDAQ top-100 */
 var NASDAQ_TOP100 = {
 AAPL:'Apple',MSFT:'Microsoft',NVDA:'NVIDIA',AMZN:'Amazon',GOOGL:'Alphabet A',GOOG:'Alphabet C',
 META:'Meta',TSLA:'Tesla',AVGO:'Broadcom',PEP:'PepsiCo',COST:'Costco',ADBE:'Adobe',CSCO:'Cisco',
@@ -142,7 +142,7 @@ ILMN:'Illumina',BIIB:'Biogen',EA:'Electronic Arts',TTWO:'Take-Two',ATVI:'Activis
 CHTR:'Charter',CMCSA:'Comcast',TMUS:'T-Mobile',T:'AT&T',VZ:'Verizon',
 CSX:'CSX',PCAR:'PACCAR',ORLY:'O\'Reilly',AZN:'AstraZeneca',ROST:'Ross Stores',
 CTAS:'Cintas',PAYX:'Paychex',FAST:'Fastenal',ODFL:'Old Dominion',VRSK:'Verisk',
-CPRT:'Copart',KDP:'Keurig Dr Pepper',MNST:'Monster',KHC:'Kraft Heinz',MDLZ2:'',
+CPRT:'Copart',KDP:'Keurig Dr Pepper',MNST:'Monster',KHC:'Kraft Heinz',
 MELI:'MercadoLibre',JD:'JD.com',BIDU:'Baidu',NTES:'NetEase',PDD:'PDD',
 ABNB:'Airbnb',DASH:'DoorDash',UBER:'Uber',LYFT:'Lyft',COIN:'Coinbase',
 HOOD:'Robinhood',SOFI:'SoFi',PLTR:'Palantir',SNOW:'Snowflake',CRM:'Salesforce',
@@ -208,21 +208,15 @@ return list;
 });
 return Promise.all([pStock,pFut]).then(function(results){
 var list=results[0].concat(results[1]);
-/* Оставляем: все российские (stock/futures с MOEX) + NASDAQ top100 */
 var filtered=[];
 var seen={};
 for(var i=0;i<list.length;i++){
 var it=list[i];
 if(seen[it.sec])continue;
 if(it.type==='stock'||it.type==='futures'){filtered.push(it);seen[it.sec]=1;continue;}
-if(NASDAQ_TOP100[it.sec]){filtered.push(it);seen[it.sec]=1;}
 }
-/* Добавим NASDAQ top100, которых нет в MOEX-списке (как справочные тикеры) */
 for(var t in NASDAQ_TOP100){
-if(!seen[t]){
-filtered.push({sec:t,name:NASDAQ_TOP100[t],type:'nasdaq',market:'nasdaq'});
-seen[t]=1;
-}
+if(!seen[t]){filtered.push({sec:t,name:NASDAQ_TOP100[t],type:'nasdaq',market:'nasdaq'});seen[t]=1;}
 }
 filtered.sort(function(a,b){
 var ra=priorityRank(a.sec),rb=priorityRank(b.sec);
@@ -415,20 +409,16 @@ var drawState={mode:null,color:'#ffeb3b',pendingPoint:null,selectedId:null,dragg
 var lines=[];
 var brushState={strokes:[],selectedId:null,drawing:null,nextId:1};
 
-/* ALERTS (horizontal lines) */
+/* ALERTS (horizontal lines) — как в исходном файле */
 var alertState={selectedId:null,nextId:1};
 var alerts=[];
 var audioCtx=null;
+var alertSoundPlayed={};
 
-function alertsStorageKey(ticker){return 'moex_alerts_v2_'+ticker;}
+function alertsStorageKey(ticker){return 'moex_alerts_v1_'+ticker;}
 function saveAlerts(){
 try{
-var arr=alerts.map(function(a){return {
-price:a.price,
-triggered:a.triggered,
-createdAt:a.createdAt,
-baseline:a.baseline
-};});
+var arr=alerts.map(function(a){return {price:a.price,triggered:a.triggered};});
 localStorage.setItem(alertsStorageKey(state.ticker),JSON.stringify(arr));
 }catch(e){}
 }
@@ -441,13 +431,7 @@ var arr=JSON.parse(raw);
 if(!Array.isArray(arr))return;
 for(var i=0;i<arr.length;i++){
 var it=arr[i];if(!it||!isFinite(it.price))continue;
-alerts.push({
-id:alertState.nextId++,
-price:+it.price,
-triggered:!!it.triggered,
-createdAt:+it.createdAt||0,
-baseline:isFinite(it.baseline)?+it.baseline:null
-});
+alerts.push({id:alertState.nextId++,price:+it.price,triggered:!!it.triggered});
 }
 }catch(e){}
 }
@@ -479,24 +463,12 @@ osc.start(now+i*0.22);osc.stop(now+i*0.22+0.2);
 }
 function checkAlerts(){
 if(!alerts.length||!state.candles.length)return;
-var c=state.candles;
-var last=c[c.length-1];
+var last=state.candles[state.candles.length-1];
 var hitAny=false;
 for(var i=0;i<alerts.length;i++){
 var a=alerts[i];
 if(a.triggered)continue;
-/* Только свечи после установки */
-if(a.createdAt>0 && last.t < a.createdAt)continue;
-/* Нет baseline — не срабатывает (не должно быть, но на всякий) */
-if(a.baseline==null || !isFinite(a.baseline))continue;
-var hit=false;
-if(a.baseline>a.price){
-/* цена была ВЫШЕ линии → ждём, когда упадёт до линии */
-if(last.l<=a.price && last.c<=a.price) hit=true;
-}else if(a.baseline<a.price){
-/* цена была НИЖЕ линии → ждём, когда поднимется до линии */
-if(last.h>=a.price && last.c>=a.price) hit=true;
-}
+var hit=(last.h>a.price)||(last.c>a.price);
 if(hit){a.triggered=true;hitAny=true;}
 }
 if(hitAny){saveAlerts();playAlertSound();}
@@ -1274,15 +1246,7 @@ var rect=plotRect();
 if(mx<rect.x||mx>rect.x+rect.w||my<rect.y||my>rect.y+rect.h)return;
 var rng=priceRange();
 var price=priceForY(my,rect,rng);
-var last=state.candles.length?state.candles[state.candles.length-1]:null;
-var baseline=last?last.c:null;
-alerts.push({
-id:alertState.nextId++,
-price:price,
-triggered:false,
-createdAt:Date.now(),
-baseline:baseline
-});
+alerts.push({id:alertState.nextId++,price:price,triggered:false});
 saveAlerts();
 ensureAudio();
 draw();
