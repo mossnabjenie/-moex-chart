@@ -60,8 +60,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <input id="search" placeholder="поиск" autocomplete="off">
 <div class="ema-ctrl">
 <span>EMA</span>
-<input type="number" id="ema20-inline" min="1" max="1000" value="20" title="Период EMA (белая)">
-<input type="number" id="ema200-inline" min="1" max="1000" value="200" title="Период EMA (голубая)">
+<input type="number" id="ema20-inline" min="1" max="1000" value="60" title="Период EMA (белая)">
+<input type="number" id="ema200-inline" min="1" max="1000" value="600" title="Период EMA (голубая)">
 </div>
 <div class="tfs" id="tfs"></div>
 <button id="btn-db" class="btn-db-main" title="Вкл/выкл Darvas Box">📦 Darvas</button>
@@ -82,7 +82,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <div id="chartWrap">
 <canvas id="cv"></canvas>
 <div id="ohlc"></div>
-<div id="darvas-hint">Darvas: VKCO 24 · AFKS 30 · X5 33 · OZON 39 · SMLT 40</div>
+<div id="darvas-hint">Darvas: VKCO 45 · AFKS 45 · X5 33 · OZON 45 · SMLT 40</div>
 <div id="loading">Загрузка графика…</div>
 </div>
 </div>
@@ -103,7 +103,7 @@ var BASE_FUTURES='https://iss.moex.com/iss/engines/futures/markets/forts/boards/
 var SEC_URL_STOCK=BASE_STOCK+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
 var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,SECNAME,LASTTRADEDATE,ASSETCODE,SECTYPE';
 
-var DB_DEFAULTS={VKCO:24,AFKS:30,X5:33,FIVE:33,OZON:39,SMLT:40};
+var DB_DEFAULTS={VKCO:45,AFKS:45,OZON:45,X5:33,FIVE:33,SMLT:40};
 var BOX_OVERRIDE_MS = 300000;
 
 var TF_LIST=[
@@ -293,8 +293,8 @@ return ema;
 
 function recomputeIndicators(){
 var closes=state.candles.map(function(c){return c.c;});
-state.ema20=computeEMA(closes,state.ema20p||20);
-state.ema200=computeEMA(closes,state.ema200p||200);
+state.ema20=computeEMA(closes,state.ema20p||60);
+state.ema200=computeEMA(closes,state.ema200p||600);
 if(state.db.enabled){state.db.boxes=computeDarvas(state.candles,state.db.boxp);}else{state.db.boxes=[];}
 }
 
@@ -328,7 +328,7 @@ return boxes;
 
 var state={
 ticker:'VKCO',tfKey:'10m',candles:[],rawIss:[],ema20:[],ema200:[],
-ema20p:20,ema200p:200,
+ema20p:60,ema200p:600,
 view:{start:0,end:0},viewPx:{min:0,max:0},manualPx:false,
 loading:false,bgLoading:false,lastUpdate:0,lastRefreshAttempt:0,err:'',
 db:{enabled:false,boxp:10,thickness:1,boxes:[]},
@@ -828,8 +828,8 @@ var e20=$('#ema20-inline'),e200=$('#ema200-inline');
 if(!e20||!e200)return;
 e20.value=state.ema20p;e200.value=state.ema200p;
 function apply(){
-var a=parseInt(e20.value,10);if(!(a>=1))a=20;a=Math.min(1000,a);e20.value=a;state.ema20p=a;
-var b=parseInt(e200.value,10);if(!(b>=1))b=200;b=Math.min(1000,b);e200.value=b;state.ema200p=b;
+var a=parseInt(e20.value,10);if(!(a>=1))a=60;a=Math.min(1000,a);e20.value=a;state.ema20p=a;
+var b=parseInt(e200.value,10);if(!(b>=1))b=600;b=Math.min(1000,b);e200.value=b;state.ema200p=b;
 try{localStorage.setItem('ema20p',String(a));localStorage.setItem('ema200p',String(b));}catch(err){}
 recomputeIndicators();draw();
 }
