@@ -55,7 +55,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <header>
 <button id="btn-toggle-draw" title="Скрыть/показать панель">✕</button>
 <select id="ticker" title="Выбор тикера"></select>
-<input type="number" id="db-len-inline" min="2" max="200" value="10" title="Длина бокса Darvas. Ручное изменение действует 5 минут.">
+<input type="number" id="db-len-inline" min="2" max="200" value="45" title="Длина бокса Darvas. Ручное изменение действует 5 минут.">
 <div id="header-content">
 <input id="search" placeholder="поиск" autocomplete="off">
 <div class="ema-ctrl">
@@ -82,7 +82,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <div id="chartWrap">
 <canvas id="cv"></canvas>
 <div id="ohlc"></div>
-<div id="darvas-hint">Darvas: VKCO 45 · AFKS 45 · X5 33 · OZON 45 · SMLT 40</div>
+<div id="darvas-hint">Darvas: 45 · EMA: 60 / 600</div>
 <div id="loading">Загрузка графика…</div>
 </div>
 </div>
@@ -103,7 +103,7 @@ var BASE_FUTURES='https://iss.moex.com/iss/engines/futures/markets/forts/boards/
 var SEC_URL_STOCK=BASE_STOCK+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
 var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,SECNAME,LASTTRADEDATE,ASSETCODE,SECTYPE';
 
-var DB_DEFAULTS={VKCO:45,AFKS:45,OZON:45,X5:33,FIVE:33,SMLT:40};
+var DB_DEFAULT_LEN=45;
 var BOX_OVERRIDE_MS = 300000;
 
 var TF_LIST=[
@@ -148,9 +148,8 @@ return 100000;
 function getBoxpForTicker(ticker){
 try{var ovRaw=localStorage.getItem('db_boxp_ov_'+ticker);
 if(ovRaw){var ov=JSON.parse(ovRaw);if(ov&&ov.val>=2&&ov.val<=200&&ov.until>Date.now())return ov.val;localStorage.removeItem('db_boxp_ov_'+ticker);}}catch(e){}
-if(DB_DEFAULTS[ticker])return DB_DEFAULTS[ticker];
 try{var s=localStorage.getItem('db_boxp_'+ticker);if(s){var n=parseInt(s,10);if(n>=2&&n<=200)return n;}}catch(e){}
-return 10;
+return DB_DEFAULT_LEN;
 }
 function getOverrideUntil(ticker){
 try{var ovRaw=localStorage.getItem('db_boxp_ov_'+ticker);if(!ovRaw)return 0;var ov=JSON.parse(ovRaw);if(ov&&ov.until>Date.now())return ov.until;}catch(e){}
@@ -327,11 +326,11 @@ return boxes;
 }
 
 var state={
-ticker:'VKCO',tfKey:'10m',candles:[],rawIss:[],ema20:[],ema200:[],
+ticker:'VKCO',tfKey:'1h',candles:[],rawIss:[],ema20:[],ema200:[],
 ema20p:60,ema200p:600,
 view:{start:0,end:0},viewPx:{min:0,max:0},manualPx:false,
 loading:false,bgLoading:false,lastUpdate:0,lastRefreshAttempt:0,err:'',
-db:{enabled:false,boxp:10,thickness:1,boxes:[]},
+db:{enabled:false,boxp:45,thickness:1,boxes:[]},
 instrumentType:'stock',
 stickToEnd:true
 };
@@ -813,9 +812,7 @@ draw();
 });
 $('#db-len-inline').addEventListener('change',function(e){
 var v=parseInt(e.target.value,10)||10;v=Math.max(2,Math.min(200,v));e.target.value=v;state.db.boxp=v;
-var isDef=!!DB_DEFAULTS[state.ticker];
-if(isDef){try{localStorage.setItem('db_boxp_ov_'+state.ticker,JSON.stringify({val:v,until:Date.now()+BOX_OVERRIDE_MS}));}catch(err){}}
-else{try{localStorage.setItem('db_boxp_'+state.ticker,String(v));}catch(err){}}
+try{localStorage.setItem('db_boxp_ov_'+state.ticker,JSON.stringify({val:v,until:Date.now()+BOX_OVERRIDE_MS}));}catch(err){}
 refreshDbLenFieldVisual();
 if(state.db.enabled){state.db.boxes=computeDarvas(state.candles,state.db.boxp);}
 draw();
