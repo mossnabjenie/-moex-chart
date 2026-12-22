@@ -16,7 +16,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/
 header{display:flex;gap:4px;align-items:center;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5;position:relative}
 #btn-toggle-draw{flex-shrink:0;padding:4px 9px !important;font-weight:700 !important;font-size:14px !important;line-height:1;min-width:32px}
 #ticker{flex-shrink:0;width:78px;max-width:78px}
-header.only-ticker > *:not(#ticker){display:none !important}
 #header-content{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 #header-content::-webkit-scrollbar{height:5px}
 #header-content::-webkit-scrollbar-thumb{background:#2a323d;border-radius:3px}
@@ -28,7 +27,9 @@ button.active{background:var(--accent);color:#111;border-color:var(--accent);fon
 #search{width:90px}
 .tfs{display:flex;gap:3px;flex-wrap:nowrap}
 .tfs button{padding:4px 6px;min-width:32px}
-#ema-select{padding:5px 4px;font-size:12px}
+#ema-select{padding:5px 4px;font-size:12px;flex-shrink:0}
+.ema-temp{width:44px !important;text-align:center;padding:5px 2px !important;font-weight:600;flex-shrink:0}
+.ema-temp.temp-override{border-color:var(--accent) !important;color:var(--accent) !important}
 .draw-btn{padding:4px 7px !important;font-size:12px}
 .draw-btn.active{background:var(--accent) !important;color:#111 !important;border-color:var(--accent) !important}
 .color-swatches{display:flex;gap:3px;padding:2px;background:#0b0f14;border:1px solid #2a323d;border-radius:6px}
@@ -40,6 +41,15 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 #ohlc span{color:var(--muted)}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;background:rgba(8,10,14,.6);pointer-events:none}
 #loading.hide{display:none}
+
+/* Мобильная версия: только ticker + ema-select */
+@media (max-width: 768px){
+#btn-toggle-draw{display:none !important}
+#header-content{display:none !important}
+header{justify-content:flex-start;gap:8px}
+#ticker{width:auto;min-width:90px;max-width:140px}
+#ema-select{padding:5px 6px}
+}
 </style>
 </head>
 <body>
@@ -53,6 +63,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 <option value="60/600" selected>EMA 60 / 600</option>
 <option value="80/800">EMA 80 / 800</option>
 </select>
+<input type="number" id="ema-temp-1" class="ema-temp" min="1" max="1000" value="60" title="Временное значение EMA1 (действует 5 минут)">
+<input type="number" id="ema-temp-2" class="ema-temp" min="1" max="1000" value="600" title="Временное значение EMA2 (действует 5 минут)">
 <div id="header-content">
 <div class="tfs" id="tfs"></div>
 <input id="search" placeholder="поиск" autocomplete="off">
@@ -110,6 +122,7 @@ var MEM_CACHE_FRESH_MS=300000;
 var MSK_OFFSET=3*3600*1000;
 var END_HOUR_MSK=23,END_MIN_MSK=50;
 var EMA20_COLOR='#ffffff',EMA20_WIDTH=1.5,EMA200_COLOR='#00bcd4',EMA200_WIDTH=1.5;
+var EMA_TEMP_MS=300000; /* 5 минут */
 
 var $=function(s){return document.querySelector(s);};
 function pad2(n){return (n<10?'0':'')+n;}
@@ -274,6 +287,103 @@ var securities=[];
 var refreshTimer=null;
 var loadGen=0;
 var memCache={};
+
+/* Временные EMA (действуют 5 минут) */
+var emaTemp={until1:0,until2:0,base1:60,base2:600};
+
+function getEmaTempUntil(which){
+try{
+var raw=localStorage.getItem('ema_temp_'+which);
+if(!raw)return 0;
+var o=JSON.parse(raw);
+if(o&&o.until>Date.now())return o.until;
+localStorage.removeItem('ema_temp_'+which);
+}catch(e){}
+return 0;
+}
+function refreshEmaTempVisual(){
+var t1=$('#ema-temp-1'),t2=$('#ema-temp-2');
+if(!t1||!t2)return;
+var u1=getEmaTempUntil(1),u2=getEmaTempUntil(2);
+if(u1>0){t1.classList.add('temp-override');t1.title='Временное значение (вернётся через '+Math.max(1,Math.ceil((u1-Date.now())/1000))+' сек)';}
+else{t1.classList.remove('temp-override');t1.title='Временное значение EMA1 (действует 5 минут)';}
+if(u2>0){t2.classList.add('temp-override');t2.title='Временное значение (вернётся через '+Math.max(1,Math.ceil((u2-Date.now())/1000))+' сек)';}
+else{t2.classList.remove('temp-override');t2.title='Временное значение EMA2 (действует 5 минут)';}
+}
+
+function applyEmaBaseFromSelect(){
+var sel=$('#ema-select');
+var val=(sel&&sel.value)||'60/600';
+var parts=val.split('/');
+var a=parseInt(parts[0],10)||60;
+var b=parseInt(parts[1],10)||600;
+emaTemp.base1=a;emaTemp.base2=b;
+state.ema20p=a;state.ema200p=b;
+var t1=$('#ema-temp-1'),t2=$('#ema-temp-2');
+if(t1&&getEmaTempUntil(1)<=0)t1.value=a;
+if(t2&&getEmaTempUntil(2)<=0)t2.value=b;
+}
+
+function setupEmaInputs(){
+var sel=$('#ema-select');
+if(!sel)return;
+/* восстановить выбор из localStorage */
+try{
+var saved=localStorage.getItem('ema_pair');
+if(saved&&/^\d+\/\d+$/.test(saved)){
+var opts=sel.options;
+for(var i=0;i<opts.length;i++){
+if(opts[i].value===saved){sel.value=saved;break;}
+}
+}
+}catch(e){}
+applyEmaBaseFromSelect();
+sel.addEventListener('change',function(){
+try{localStorage.setItem('ema_pair',sel.value);}catch(e){}
+/* при смене селекта — сбрасываем временные */
+try{localStorage.removeItem('ema_temp_1');localStorage.removeItem('ema_temp_2');}catch(e){}
+applyEmaBaseFromSelect();
+refreshEmaTempVisual();
+recomputeIndicators();draw();
+});
+var t1=$('#ema-temp-1'),t2=$('#ema-temp-2');
+function applyTemp(which){
+return function(){
+var v=parseInt(this.value,10);
+if(!(v>=1))v=which===1?emaTemp.base1:emaTemp.base2;
+v=Math.min(1000,v);
+this.value=v;
+try{localStorage.setItem('ema_temp_'+which,JSON.stringify({val:v,until:Date.now()+EMA_TEMP_MS}));}catch(e){}
+if(which===1)state.ema20p=v;else state.ema200p=v;
+refreshEmaTempVisual();
+recomputeIndicators();draw();
+};
+}
+if(t1)t1.addEventListener('change',applyTemp(1));
+if(t2)t2.addEventListener('change',applyTemp(2));
+/* восстановить активные временные значения */
+var u1=getEmaTempUntil(1),u2=getEmaTempUntil(2);
+if(u1>0){try{var o=JSON.parse(localStorage.getItem('ema_temp_1'));if(o&&o.val){state.ema20p=+o.val;if(t1)t1.value=o.val;}}catch(e){}}
+if(u2>0){try{var o=JSON.parse(localStorage.getItem('ema_temp_2'));if(o&&o.val){state.ema200p=+o.val;if(t2)t2.value=o.val;}}catch(e){}}
+refreshEmaTempVisual();
+}
+
+function resetExpiredEmaTemps(){
+var changed=false;
+var u1=getEmaTempUntil(1),u2=getEmaTempUntil(2);
+if(u1<=0){
+var t1=$('#ema-temp-1');
+if(t1&&parseInt(t1.value,10)!==emaTemp.base1){t1.value=emaTemp.base1;}
+if(state.ema20p!==emaTemp.base1){state.ema20p=emaTemp.base1;changed=true;}
+}
+if(u2<=0){
+var t2=$('#ema-temp-2');
+if(t2&&parseInt(t2.value,10)!==emaTemp.base2){t2.value=emaTemp.base2;}
+if(state.ema200p!==emaTemp.base2){state.ema200p=emaTemp.base2;changed=true;}
+}
+refreshEmaTempVisual();
+if(changed){recomputeIndicators();draw();}
+}
 
 var uiCollapse={collapsed:false};
 function loadUiCollapse(){
@@ -736,35 +846,6 @@ reloadChart();
 }
 });
 setupEmaInputs();
-}
-
-function setupEmaInputs(){
-var sel=$('#ema-select');
-if(!sel)return;
-function apply(){
-var val=sel.value||'60/600';
-var parts=val.split('/');
-var a=parseInt(parts[0],10)||60;
-var b=parseInt(parts[1],10)||600;
-state.ema20p=a;state.ema200p=b;
-try{localStorage.setItem('ema_pair',val);}catch(e){}
-recomputeIndicators();draw();
-}
-sel.addEventListener('change',apply);
-/* восстановить сохранённое значение, если есть */
-try{
-var saved=localStorage.getItem('ema_pair');
-if(saved&&/^\d+\/\d+$/.test(saved)){
-var opts=sel.options;
-for(var i=0;i<opts.length;i++){
-if(opts[i].value===saved){sel.value=saved;break;}
-}
-}
-}catch(e){}
-var cur=sel.value||'60/600';
-var parts=cur.split('/');
-state.ema20p=parseInt(parts[0],10)||60;
-state.ema200p=parseInt(parts[1],10)||600;
 }
 
 function snapViewToEnd(){
@@ -1388,6 +1469,8 @@ return reloadChart();
 }).then(function(){
 startAutoRefresh();
 setInterval(function(){
+resetExpiredEmaTemps();
+refreshEmaTempVisual();
 if(state.candles.length){
 if(!drag&&!dragY&&!dragX&&!touchDrag&&!drawState.draggingPoint&&!brushState.drawing)draw();
 }
