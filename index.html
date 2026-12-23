@@ -25,7 +25,7 @@ button{cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.active{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
 #search{width:90px}
-.tfs{display:flex;gap:3px;flex-wrap:nowrap}
+.tfs{display:flex;gap:3px;flex-wrap:nowrap;flex-shrink:0}
 .tfs button{padding:4px 6px;min-width:32px}
 #ema-select{padding:5px 4px;font-size:12px;flex-shrink:0}
 .ema-temp{width:44px !important;text-align:center;padding:5px 2px !important;font-weight:600;flex-shrink:0}
@@ -42,13 +42,14 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;background:rgba(8,10,14,.6);pointer-events:none}
 #loading.hide{display:none}
 
-/* Мобильная версия: только ticker + ema-select */
+/* Мобильная версия: ticker + ema-select + tfs */
 @media (max-width: 768px){
 #btn-toggle-draw{display:none !important}
 #header-content{display:none !important}
 header{justify-content:flex-start;gap:8px}
 #ticker{width:auto;min-width:90px;max-width:140px}
 #ema-select{padding:5px 6px}
+#ema-temp-1,#ema-temp-2{display:none !important}
 }
 </style>
 </head>
@@ -63,10 +64,10 @@ header{justify-content:flex-start;gap:8px}
 <option value="60/600" selected>EMA 60 / 600</option>
 <option value="80/800">EMA 80 / 800</option>
 </select>
-<input type="number" id="ema-temp-1" class="ema-temp" min="1" max="1000" value="60" title="Временное значение EMA1 (действует 5 минут)">
-<input type="number" id="ema-temp-2" class="ema-temp" min="1" max="1000" value="600" title="Временное значение EMA2 (действует 5 минут)">
-<div id="header-content">
+<input type="number" id="ema-temp-1" class="ema-temp" min="1" max="2000" value="60" title="Временное значение EMA1 (действует 5 минут)">
+<input type="number" id="ema-temp-2" class="ema-temp" min="1" max="2000" value="600" title="Временное значение EMA2 (действует 5 минут)">
 <div class="tfs" id="tfs"></div>
+<div id="header-content">
 <input id="search" placeholder="поиск" autocomplete="off">
 <button class="draw-btn" id="btn-draw-line" title="Режим линии — только кнопкой">✏ Линия</button>
 <button class="draw-btn" id="btn-draw-brush" title="Кисть — только кнопкой">✎ Кисть</button>
@@ -122,7 +123,8 @@ var MEM_CACHE_FRESH_MS=300000;
 var MSK_OFFSET=3*3600*1000;
 var END_HOUR_MSK=23,END_MIN_MSK=50;
 var EMA20_COLOR='#ffffff',EMA20_WIDTH=1.5,EMA200_COLOR='#00bcd4',EMA200_WIDTH=1.5;
-var EMA_TEMP_MS=300000; /* 5 минут */
+var EMA_TEMP_MS=300000;
+var EMA_PERIOD_MAX=2000;
 
 var $=function(s){return document.querySelector(s);};
 function pad2(n){return (n<10?'0':'')+n;}
@@ -327,7 +329,6 @@ if(t2&&getEmaTempUntil(2)<=0)t2.value=b;
 function setupEmaInputs(){
 var sel=$('#ema-select');
 if(!sel)return;
-/* восстановить выбор из localStorage */
 try{
 var saved=localStorage.getItem('ema_pair');
 if(saved&&/^\d+\/\d+$/.test(saved)){
@@ -340,7 +341,6 @@ if(opts[i].value===saved){sel.value=saved;break;}
 applyEmaBaseFromSelect();
 sel.addEventListener('change',function(){
 try{localStorage.setItem('ema_pair',sel.value);}catch(e){}
-/* при смене селекта — сбрасываем временные */
 try{localStorage.removeItem('ema_temp_1');localStorage.removeItem('ema_temp_2');}catch(e){}
 applyEmaBaseFromSelect();
 refreshEmaTempVisual();
@@ -351,7 +351,7 @@ function applyTemp(which){
 return function(){
 var v=parseInt(this.value,10);
 if(!(v>=1))v=which===1?emaTemp.base1:emaTemp.base2;
-v=Math.min(1000,v);
+v=Math.min(EMA_PERIOD_MAX,v);
 this.value=v;
 try{localStorage.setItem('ema_temp_'+which,JSON.stringify({val:v,until:Date.now()+EMA_TEMP_MS}));}catch(e){}
 if(which===1)state.ema20p=v;else state.ema200p=v;
@@ -361,7 +361,6 @@ recomputeIndicators();draw();
 }
 if(t1)t1.addEventListener('change',applyTemp(1));
 if(t2)t2.addEventListener('change',applyTemp(2));
-/* восстановить активные временные значения */
 var u1=getEmaTempUntil(1),u2=getEmaTempUntil(2);
 if(u1>0){try{var o=JSON.parse(localStorage.getItem('ema_temp_1'));if(o&&o.val){state.ema20p=+o.val;if(t1)t1.value=o.val;}}catch(e){}}
 if(u2>0){try{var o=JSON.parse(localStorage.getItem('ema_temp_2'));if(o&&o.val){state.ema200p=+o.val;if(t2)t2.value=o.val;}}catch(e){}}
