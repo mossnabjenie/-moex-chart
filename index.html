@@ -30,6 +30,10 @@ button.active{background:var(--accent);color:#111;border-color:var(--accent);fon
 #ema-select{padding:5px 4px;font-size:12px;flex-shrink:0}
 .ema-temp{width:44px !important;text-align:center;padding:5px 2px !important;font-weight:600;flex-shrink:0}
 .ema-temp.temp-override{border-color:var(--accent) !important;color:var(--accent) !important}
+#btn-db{padding:5px 8px !important;font-weight:700 !important;font-size:12px !important;border:2px solid #2a323d !important;flex-shrink:0}
+#btn-db.active{background:linear-gradient(135deg,#4a525e,#333a44) !important;color:#e6ebf2 !important;border-color:#5a6470 !important}
+#db-len-inline{width:46px !important;text-align:center;padding:5px 3px !important;font-weight:600;flex-shrink:0}
+#db-len-inline.temp-override{border-color:var(--accent) !important;color:var(--accent) !important}
 .draw-btn{padding:4px 7px !important;font-size:12px}
 .draw-btn.active{background:var(--accent) !important;color:#111 !important;border-color:var(--accent) !important}
 .color-swatches{display:flex;gap:3px;padding:2px;background:#0b0f14;border:1px solid #2a323d;border-radius:6px}
@@ -42,14 +46,14 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;background:rgba(8,10,14,.6);pointer-events:none}
 #loading.hide{display:none}
 
-/* Мобильная версия: ticker + ema-select + tfs */
+/* Мобильная версия: ticker + ema-select + tfs + btn-db + db-len-inline */
 @media (max-width: 768px){
 #btn-toggle-draw{display:none !important}
 #header-content{display:none !important}
-header{justify-content:flex-start;gap:8px}
+#ema-temp-1,#ema-temp-2{display:none !important}
+header{justify-content:flex-start;gap:6px;flex-wrap:wrap}
 #ticker{width:auto;min-width:90px;max-width:140px}
 #ema-select{padding:5px 6px}
-#ema-temp-1,#ema-temp-2{display:none !important}
 }
 </style>
 </head>
@@ -64,9 +68,11 @@ header{justify-content:flex-start;gap:8px}
 <option value="60/600" selected>EMA 60 / 600</option>
 <option value="80/800">EMA 80 / 800</option>
 </select>
-<input type="number" id="ema-temp-1" class="ema-temp" min="1" max="2000" value="60" title="Временное значение EMA1 (действует 5 минут)">
-<input type="number" id="ema-temp-2" class="ema-temp" min="1" max="2000" value="600" title="Временное значение EMA2 (действует 5 минут)">
+<input type="number" id="ema-temp-1" class="ema-temp" min="1" max="5000" value="60" title="Временное значение EMA1 (действует 5 минут)">
+<input type="number" id="ema-temp-2" class="ema-temp" min="1" max="5000" value="600" title="Временное значение EMA2 (действует 5 минут)">
 <div class="tfs" id="tfs"></div>
+<button id="btn-db" title="Вкл/выкл Darvas Box">📦 Darvas</button>
+<input type="number" id="db-len-inline" min="2" max="200" value="10" title="Длина бокса Darvas. Ручное изменение действует 5 минут.">
 <div id="header-content">
 <input id="search" placeholder="поиск" autocomplete="off">
 <button class="draw-btn" id="btn-draw-line" title="Режим линии — только кнопкой">✏ Линия</button>
@@ -106,6 +112,9 @@ var BASE_FUTURES='https://iss.moex.com/iss/engines/futures/markets/forts/boards/
 var SEC_URL_STOCK=BASE_STOCK+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
 var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,SECNAME,LASTTRADEDATE,ASSETCODE,SECTYPE';
 
+var DB_DEFAULT_LEN=10;
+var BOX_OVERRIDE_MS=300000;
+
 var TF_LIST=[
 {key:'10m',label:'10м',iss:10,agg:1},
 {key:'1h',label:'1ч',iss:60,agg:1},
@@ -140,7 +149,37 @@ function priorityRank(sec){
 if(sec==='VKCO')return 0;
 if(sec==='OZON')return 1;
 if(sec==='AFKS')return 2;
+if(sec==='GAZP')return 3;
+if(sec==='NVTK')return 4;
+if(sec==='X5'||sec==='FIVE')return 5;
 return 100000;
+}
+
+function getBoxpForTicker(ticker){
+try{
+var ovRaw=localStorage.getItem('db_boxp_ov_'+ticker);
+if(ovRaw){var ov=JSON.parse(ovRaw);if(ov&&ov.val>=2&&ov.val<=200&&ov.until>Date.now())return ov.val;localStorage.removeItem('db_boxp_ov_'+ticker);}
+}catch(e){}
+try{
+var s=localStorage.getItem('db_boxp_'+ticker);
+if(s){var n=parseInt(s,10);if(n>=2&&n<=200)return n;}
+}catch(e){}
+return DB_DEFAULT_LEN;
+}
+function getOverrideUntil(ticker){
+try{
+var ovRaw=localStorage.getItem('db_boxp_ov_'+ticker);
+if(!ovRaw)return 0;
+var ov=JSON.parse(ovRaw);
+if(ov&&ov.until>Date.now())return ov.until;
+}catch(e){}
+return 0;
+}
+function refreshDbLenFieldVisual(){
+var el=$('#db-len-inline');if(!el)return;
+var until=getOverrideUntil(state.ticker);
+if(until>0){el.classList.add('temp-override');var l=Math.max(1,Math.ceil((until-Date.now())/1000));el.title='Изменено вручную: '+state.db.boxp+' (вернётся через '+l+' сек)';}
+else{el.classList.remove('temp-override');el.title='Длина бокса Darvas. Ручное изменение действует 5 минут.';}
 }
 
 function fetchJson(url){
@@ -271,10 +310,39 @@ else{ema[i]=values[i]*k+ema[i-1]*(1-k);}
 return ema;
 }
 
+function computeDarvas(candles,boxp){
+var n=candles.length,boxes=[];
+if(n<boxp+2||boxp<2)return boxes;
+var k1=new Array(n),k2=new Array(n),k3=new Array(n),LL=new Array(n);
+for(var i=0;i<n;i++){
+var s1=Math.max(0,i-boxp+1),s2=Math.max(0,i-boxp+2),s3=Math.max(0,i-boxp+3);
+var mx1=-Infinity,mx2=-Infinity,mx3=-Infinity,mn=Infinity;
+for(var j=s1;j<=i;j++){if(candles[j].h>mx1)mx1=candles[j].h;if(candles[j].l<mn)mn=candles[j].l;}
+for(var j2=s2;j2<=i;j2++){if(candles[j2].h>mx2)mx2=candles[j2].h;}
+for(var j3=s3;j3<=i;j3++){if(candles[j3].h>mx3)mx3=candles[j3].h;}
+k1[i]=mx1;k2[i]=mx2;k3[i]=mx3;LL[i]=mn;
+}
+var nh=NaN,barsSince=-1,topBox=NaN,bottomBox=NaN,topBoxPrev=NaN,bottomBoxPrev=NaN,activeBox=null;
+for(var i2=0;i2<n;i2++){
+var k1Prev=(i2>0)?k1[i2-1]:-Infinity;
+if(i2>0&&candles[i2].h>k1Prev){nh=candles[i2].h;barsSince=0;}else if(barsSince>=0){barsSince++;}
+var box1=k3[i2]<k2[i2];
+topBoxPrev=topBox;bottomBoxPrev=bottomBox;
+if(barsSince===boxp-2&&box1){topBox=nh;bottomBox=LL[i2];}
+var changed=false;
+if(!isNaN(topBox)&&!isNaN(bottomBox)){if(isNaN(topBoxPrev)||topBox!==topBoxPrev||bottomBox!==bottomBoxPrev)changed=true;}
+if(changed){if(activeBox&&activeBox.left<i2){activeBox.right=i2-1;boxes.push(activeBox);}activeBox={left:i2,right:i2,top:topBox,bottom:bottomBox};}
+else if(activeBox){activeBox.right=i2;}
+}
+if(activeBox)boxes.push(activeBox);
+return boxes;
+}
+
 function recomputeIndicators(){
 var closes=state.candles.map(function(c){return c.c;});
 state.ema20=computeEMA(closes,state.ema20p||60);
 state.ema200=computeEMA(closes,state.ema200p||600);
+if(state.db.enabled){state.db.boxes=computeDarvas(state.candles,state.db.boxp);}else{state.db.boxes=[];}
 }
 
 var state={
@@ -282,6 +350,7 @@ ticker:'VKCO',tfKey:'1h',candles:[],rawIss:[],ema20:[],ema200:[],
 ema20p:60,ema200p:600,
 view:{start:0,end:0},viewPx:{min:0,max:0},manualPx:false,
 loading:false,bgLoading:false,lastUpdate:0,lastRefreshAttempt:0,err:'',
+db:{enabled:false,boxp:10,thickness:1,boxes:[]},
 instrumentType:'stock',
 stickToEnd:true
 };
@@ -291,7 +360,7 @@ var loadGen=0;
 var memCache={};
 
 /* Временные EMA (действуют 5 минут) */
-var emaTemp={until1:0,until2:0,base1:60,base2:600};
+var emaTemp={base1:60,base2:600};
 
 function getEmaTempUntil(which){
 try{
@@ -830,6 +899,9 @@ $('#ticker').addEventListener('change',function(e){
 saveLines();saveBrushStrokes();state.ticker=e.target.value;
 var found=securities.find(function(s){return s.sec===state.ticker;});
 state.instrumentType=found?found.type:'stock';
+state.db.boxp=getBoxpForTicker(state.ticker);
+$('#db-len-inline').value=state.db.boxp;
+refreshDbLenFieldVisual();
 reloadChart();
 });
 $('#search').addEventListener('input',function(e){renderTickerOptions(e.target.value);});
@@ -840,11 +912,32 @@ if(first){
 saveLines();saveBrushStrokes();$('#ticker').value=first.value;state.ticker=first.value;
 var found=securities.find(function(s){return s.sec===state.ticker;});
 state.instrumentType=found?found.type:'stock';
-reloadChart();
+state.db.boxp=getBoxpForTicker(state.ticker);
+$('#db-len-inline').value=state.db.boxp;
+refreshDbLenFieldVisual();reloadChart();
 }
 }
 });
+$('#btn-db').addEventListener('click',function(){
+state.db.enabled=!state.db.enabled;saveDbSettings();
+$('#btn-db').classList.toggle('active',state.db.enabled);
+if(state.db.enabled){state.db.boxes=computeDarvas(state.candles,state.db.boxp);}else{state.db.boxes=[];}
+draw();
+});
+$('#db-len-inline').addEventListener('change',function(e){
+var v=parseInt(e.target.value,10)||10;v=Math.max(2,Math.min(200,v));e.target.value=v;state.db.boxp=v;
+try{localStorage.setItem('db_boxp_ov_'+state.ticker,JSON.stringify({val:v,until:Date.now()+BOX_OVERRIDE_MS}));}catch(err){}
+refreshDbLenFieldVisual();
+if(state.db.enabled){state.db.boxes=computeDarvas(state.candles,state.db.boxp);}
+draw();
+});
 setupEmaInputs();
+}
+
+function saveDbSettings(){try{localStorage.setItem('db_enabled',state.db.enabled?'1':'0');}catch(e){}}
+function loadDbSettings(){
+try{if(localStorage.getItem('db_enabled')==='1')state.db.enabled=true;}catch(e){}
+$('#btn-db').classList.toggle('active',state.db.enabled);
 }
 
 function snapViewToEnd(){
@@ -920,6 +1013,9 @@ function reloadChart(){
 var gen=++loadGen;
 state.err='';
 state.stickToEnd=true;
+state.db.boxp=getBoxpForTicker(state.ticker);
+$('#db-len-inline').value=state.db.boxp;
+refreshDbLenFieldVisual();
 var tf=TF_BY_KEY[state.tfKey];
 var cacheKey=state.ticker+'|'+state.tfKey;
 var cached=memCache[cacheKey];
@@ -1024,6 +1120,9 @@ var s=Math.max(0,state.view.start),e=Math.min(c.length-1,state.view.end);
 if(e<s){var ref=(state.view.start>c.length-1)?c[c.length-1]:c[0];var pad0=(ref.h-ref.l)*0.08||Math.abs(ref.c)*0.01||1;return {min:ref.l-pad0,max:ref.h+pad0};}
 var mn=Infinity,mx=-Infinity;
 for(var i=s;i<=e;i++){var k=c[i];if(k.l<mn)mn=k.l;if(k.h>mx)mx=k.h;}
+if(state.db.enabled&&state.db.boxes.length){
+for(var b=0;b<state.db.boxes.length;b++){var bx=state.db.boxes[b];if(bx.right<s||bx.left>e)continue;if(bx.top>mx)mx=bx.top;if(bx.bottom<mn)mn=bx.bottom;}
+}
 var ema20=state.ema20,ema200=state.ema200;
 for(var i2=s;i2<=e;i2++){
 var v1=ema20[i2],v2=ema200[i2];
@@ -1059,6 +1158,7 @@ ctx.font='12px sans-serif';ctx.textAlign='left';ctx.fillStyle=getCss('--muted');
 ctx.fillText(state.ticker+' · '+TF_BY_KEY[state.tfKey].label,rect.x+6,rect.y+14);
 if(hover.active)drawCrosshair(rect,rng,hover.x,hover.y);return;
 }
+if(state.db.enabled&&state.db.boxes.length)drawDarvas(rect,rng,viewStart,viewEnd,viewSpan);
 var bw=Math.max(1,Math.min(14,slot*0.7));
 var upC=getCss('--up'),dnC=getCss('--down');
 for(var idx=s;idx<=e;idx++){
@@ -1102,6 +1202,20 @@ var x=rect.x+(idx-viewStart+0.5)*slot,y=yForPrice(v,rect,rng);
 if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
 }
 ctx.stroke();ctx.restore();
+}
+
+function drawDarvas(rect,rng,viewStart,viewEnd,viewSpan){
+var boxes=state.db.boxes,slot=rect.w/viewSpan;
+for(var i=0;i<boxes.length;i++){
+var b=boxes[i];if(b.right<viewStart||b.left>viewEnd)continue;
+var clipL=Math.max(b.left,viewStart),clipR=Math.min(b.right,viewEnd);
+var x1=rect.x+(clipL-viewStart)*slot,x2=rect.x+(clipR+1-viewStart)*slot;
+var yTop=yForPrice(b.top,rect,rng),yBottom=yForPrice(b.bottom,rect,rng);
+var lastC=state.candles[b.right].c,r,g,bl;
+if(lastC>b.top){r=32;g=188;bl=34;}else if(lastC<b.bottom){r=255;g=25;bl=25;}else{r=255;g=181;bl=34;}
+ctx.save();ctx.strokeStyle='rgba('+r+','+g+','+bl+',0.95)';ctx.lineWidth=state.db.thickness;
+ctx.strokeRect(x1,yTop,x2-x1,yBottom-yTop);ctx.restore();
+}
 }
 
 function drawGrid(rect,rng,viewStart,viewEnd,viewSpan){
@@ -1454,6 +1568,7 @@ loadUiCollapse();
 setupUi();
 setupDrawUi();
 setupPanelToggle();
+loadDbSettings();
 applyPanelState();
 resize();
 window.addEventListener('resize',resize);
@@ -1464,12 +1579,16 @@ else if(securities.some(function(s){return s.sec==='SBER';})){state.ticker='SBER
 else if(securities.length){state.ticker=securities[0].sec;state.instrumentType=securities[0].type;}
 renderTickerOptions();
 $('#ticker').value=state.ticker;
+state.db.boxp=getBoxpForTicker(state.ticker);
+$('#db-len-inline').value=state.db.boxp;
+refreshDbLenFieldVisual();
 return reloadChart();
 }).then(function(){
 startAutoRefresh();
 setInterval(function(){
 resetExpiredEmaTemps();
 refreshEmaTempVisual();
+refreshDbLenFieldVisual();
 if(state.candles.length){
 if(!drag&&!dragY&&!dragX&&!touchDrag&&!drawState.draggingPoint&&!brushState.drawing)draw();
 }
