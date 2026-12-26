@@ -17,14 +17,13 @@ header{display:flex;gap:4px;align-items:center;padding:4px 6px;background:var(--
 #btn-toggle-draw{flex-shrink:0;padding:4px 9px !important;font-weight:700 !important;font-size:14px !important;line-height:1;min-width:32px}
 #ticker-btn{flex-shrink:0;width:96px;text-align:left;padding:5px 7px;background:#0b0f14;color:var(--text);border:1px solid #2a323d;border-radius:6px;font-size:12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:4px}
 #ticker-btn:hover{border-color:var(--accent)}
-#ticker-menu{position:absolute;top:100%;left:6px;z-index:1000;background:#0b0f14;border:1px solid #2a323d;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.5);max-height:60vh;overflow-y:auto;min-width:180px;display:none;padding:4px;font-size:12px}
+#ticker-menu{position:absolute;top:100%;left:6px;z-index:1000;background:#0b0f14;border:1px solid #2a323d;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.5);max-height:60vh;overflow-y:auto;min-width:140px;display:none;padding:4px;font-size:12px}
 #ticker-menu.open{display:block}
 .tk-item{padding:5px 8px;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none}
 .tk-item:hover{background:#151b23}
 .tk-item.selected{background:#1b2029;color:var(--accent)}
 .tk-item.dragging{opacity:.5}
 .tk-item .drag-handle{color:var(--muted);cursor:grab;font-size:12px}
-.tk-item .sec-name{color:var(--muted);font-size:11px;margin-left:6px}
 #header-content{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 #header-content::-webkit-scrollbar{height:5px}
 #header-content::-webkit-scrollbar-thumb{background:#2a323d;border-radius:3px}
@@ -744,7 +743,7 @@ var div=document.createElement('div');
 div.className='tk-item'+(s.sec===state.ticker?' selected':'');
 div.dataset.sec=s.sec;
 div.draggable=true;
-div.innerHTML='<span>'+esc(s.sec)+(s.name&&s.name!==s.sec?' <span class="sec-name">'+esc(s.name)+'</span>':'')+'</span><span class="drag-handle">⋮⋮</span>';
+div.innerHTML='<span>'+esc(s.sec)+'</span><span class="drag-handle">⋮⋮</span>';
 div.addEventListener('click',function(){
 selectTicker(s.sec);
 menu.classList.remove('open');
@@ -782,7 +781,6 @@ if(!menu.contains(e.target)&&e.target!==btn&&!btn.contains(e.target)){
 menu.classList.remove('open');
 }
 });
-/* drag&drop */
 var dragSrcSec=null;
 menu.addEventListener('dragstart',function(e){
 var t=e.target.closest('.tk-item');
@@ -809,13 +807,11 @@ moveTickerRelative(dragSrcSec,target.dataset.sec,after);
 menu.addEventListener('drop',function(e){
 e.preventDefault();
 if(!dragSrcSec)return;
-/* порядок уже обновлён в dragover, просто сохраняем */
 saveTickerOrder();
 renderTickerMenu();
 });
 }
 function moveTickerRelative(srcSec,targetSec,after){
-/* текущий видимый порядок = mergeTickerOrder(securities) */
 var items=mergeTickerOrder(securities);
 var arr=items.map(function(s){return s.sec;});
 var fromIdx=arr.indexOf(srcSec);
@@ -826,9 +822,6 @@ if(toIdx<0)return;
 if(after)toIdx++;
 arr.splice(toIdx,0,srcSec);
 tickerOrder=arr;
-/* перерисовать сдвинутый элемент? для наглядности просто обновим список */
-/* НЕ вызываем renderTickerMenu() внутри dragover — чтобы не рвать drag, но менять DOM можно */
-/* Переставляем DOM-элементы напрямую */
 var menu=$('#ticker-menu');
 if(menu){
 var nodes=menu.querySelectorAll('.tk-item');
@@ -863,7 +856,6 @@ setupEmaInputs();
 }
 
 function renderTickerOptions(filter){
-/* при поиске просто отфильтровываем список в кастомном меню */
 filter=filter||'';
 var menu=$('#ticker-menu');
 if(!menu)return;
@@ -871,7 +863,7 @@ var f=filter.trim().toLowerCase();
 var items=mergeTickerOrder(securities);
 if(f){
 items=items.filter(function(s){
-return s.sec.toLowerCase().indexOf(f)>=0||(s.name&&s.name.toLowerCase().indexOf(f)>=0);
+return s.sec.toLowerCase().indexOf(f)>=0;
 });
 }
 menu.innerHTML='';
@@ -880,7 +872,7 @@ var div=document.createElement('div');
 div.className='tk-item'+(s.sec===state.ticker?' selected':'');
 div.dataset.sec=s.sec;
 div.draggable=!f;
-div.innerHTML='<span>'+esc(s.sec)+(s.name&&s.name!==s.sec?' <span class="sec-name">'+esc(s.name)+'</span>':'')+'</span>'+(f?'':'<span class="drag-handle">⋮⋮</span>');
+div.innerHTML='<span>'+esc(s.sec)+'</span>'+(f?'':'<span class="drag-handle">⋮⋮</span>');
 div.addEventListener('click',function(){
 selectTicker(s.sec);
 menu.classList.remove('open');
