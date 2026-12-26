@@ -15,7 +15,16 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/
 #app{display:flex;flex-direction:column;height:100%}
 header{display:flex;gap:4px;align-items:center;padding:4px 6px;background:var(--panel);border-bottom:1px solid var(--grid);z-index:5;position:relative}
 #btn-toggle-draw{flex-shrink:0;padding:4px 9px !important;font-weight:700 !important;font-size:14px !important;line-height:1;min-width:32px}
-#ticker{flex-shrink:0;width:78px;max-width:78px}
+#ticker-btn{flex-shrink:0;width:96px;text-align:left;padding:5px 7px;background:#0b0f14;color:var(--text);border:1px solid #2a323d;border-radius:6px;font-size:12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:4px}
+#ticker-btn:hover{border-color:var(--accent)}
+#ticker-menu{position:absolute;top:100%;left:6px;z-index:1000;background:#0b0f14;border:1px solid #2a323d;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.5);max-height:60vh;overflow-y:auto;min-width:180px;display:none;padding:4px;font-size:12px}
+#ticker-menu.open{display:block}
+.tk-item{padding:5px 8px;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none}
+.tk-item:hover{background:#151b23}
+.tk-item.selected{background:#1b2029;color:var(--accent)}
+.tk-item.dragging{opacity:.5}
+.tk-item .drag-handle{color:var(--muted);cursor:grab;font-size:12px}
+.tk-item .sec-name{color:var(--muted);font-size:11px;margin-left:6px}
 #header-content{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 #header-content::-webkit-scrollbar{height:5px}
 #header-content::-webkit-scrollbar-thumb{background:#2a323d;border-radius:3px}
@@ -44,7 +53,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 #header-content{display:none !important}
 #ema-temp-1,#ema-temp-2{display:none !important}
 header{justify-content:flex-start;gap:6px;flex-wrap:wrap}
-#ticker{width:auto;min-width:90px;max-width:140px}
+#ticker-btn{width:auto;min-width:90px;max-width:140px}
 #ema-select{padding:5px 6px}
 }
 </style>
@@ -53,7 +62,8 @@ header{justify-content:flex-start;gap:6px;flex-wrap:wrap}
 <div id="app">
 <header>
 <button id="btn-toggle-draw" title="Скрыть/показать панель">✕</button>
-<select id="ticker" title="Выбор тикера"></select>
+<button id="ticker-btn" title="Выбор тикера"><span id="ticker-btn-label">VKCO</span><span>▾</span></button>
+<div id="ticker-menu"></div>
 <select id="ema-select" title="Периоды EMA">
 <option value="20/200">EMA 20 / 200</option>
 <option value="40/400">EMA 40 / 400</option>
@@ -93,7 +103,6 @@ var BASE_FUTURES='https://iss.moex.com/iss/engines/futures/markets/forts/boards/
 var SEC_URL_STOCK=BASE_STOCK+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME';
 var SEC_URL_FUTURES=BASE_FUTURES+'/securities.json?iss.meta=off&iss.only=securities&securities.columns=SECID,SHORTNAME,SECNAME,LASTTRADEDATE,ASSETCODE,SECTYPE';
 
-/* EMA по тикеру: [ema1, ema2] */
 var EMA_BY_TICKER={
 VKCO:[60,600],
 OZON:[20,200],
@@ -289,7 +298,6 @@ var refreshTimer=null;
 var loadGen=0;
 var memCache={};
 
-/* Временные EMA (5 минут) */
 var emaTemp={base1:60,base2:600};
 
 function getEmaTempUntil(which){
@@ -312,7 +320,6 @@ if(u2>0){t2.classList.add('temp-override');t2.title='Временное знач
 else{t2.classList.remove('temp-override');t2.title='Временное значение EMA2 (действует 5 минут)';}
 }
 
-/* Автоподстановка EMA по тикеру */
 function applyEmaForTicker(ticker){
 var pair=EMA_BY_TICKER[ticker];
 if(!pair){
@@ -324,7 +331,6 @@ pair=[parseInt(p[0],10)||60,parseInt(p[1],10)||600];
 var a=pair[0], b=pair[1];
 emaTemp.base1=a;emaTemp.base2=b;
 state.ema20p=a;state.ema200p=b;
-/* синхронизировать селект, если там есть такое значение */
 var sel=$('#ema-select');
 if(sel){
 var target=a+'/'+b, found=false;
@@ -333,7 +339,6 @@ if(sel.options[i].value===target){sel.value=target;found=true;break;}
 }
 if(!found)sel.value='60/600';
 }
-/* сбросить временные при смене тикера */
 try{localStorage.removeItem('ema_temp_1');localStorage.removeItem('ema_temp_2');}catch(e){}
 var t1=$('#ema-temp-1'),t2=$('#ema-temp-2');
 if(t1)t1.value=a;
@@ -445,7 +450,6 @@ for(var i=0;i<keys.length-MEM_CACHE_MAX;i++)delete memCache[keys[i]];
 var drawState={mode:null,color:BRUSH_COLOR,pendingPoint:null,selectedId:null,draggingPoint:null,nextId:1};
 var brushState={strokes:[],selectedId:null,drawing:null,nextId:1};
 
-/* ALERTS (horizontal lines) */
 var alertState={selectedId:null,nextId:1};
 var alerts=[];
 var audioCtx=null;
@@ -582,6 +586,19 @@ if(bi!=null)pt.i=bi+(pt.frac||0);
 function updateDrawUi(){
 $('#btn-draw-brush').classList.toggle('active',drawState.mode==='brush');
 }
+function pxToData(px,py,rect,rng){
+var viewSpan=Math.max(1,state.view.end-state.view.start);
+var i=state.view.start+((px-rect.x)/rect.w)*viewSpan;
+var p=priceForY(py,rect,rng);
+return {i:i,p:p};
+}
+function pointToSegmentDist(px,py,x1,y1,x2,y2){
+var dx=x2-x1,dy=y2-y1,len2=dx*dx+dy*dy;
+if(len2===0)return Math.hypot(px-x1,py-y1);
+var t=Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/len2));
+var px2=x1+t*dx,py2=y1+t*dy;
+return Math.hypot(px-px2,py-py2);
+}
 function hitTestBrush(px,py,rect,rng){
 var viewStart=state.view.start;
 var viewSpan=Math.max(1,state.view.end-viewStart);
@@ -596,13 +613,6 @@ if(pointToSegmentDist(px,py,x1,y1,x2,y2)<8)return s;
 }
 }
 return null;
-}
-function pointToSegmentDist(px,py,x1,y1,x2,y2){
-var dx=x2-x1,dy=y2-y1,len2=dx*dx+dy*dy;
-if(len2===0)return Math.hypot(px-x1,py-y1);
-var t=Math.max(0,Math.min(1,((px-x1)*dx+(py-y1)*dy)/len2));
-var px2=x1+t*dx,py2=y1+t*dy;
-return Math.hypot(px-px2,py-py2);
 }
 function hitTestAlert(px,py,rect,rng){
 for(var i=alerts.length-1;i>=0;i--){
@@ -696,22 +706,136 @@ e.preventDefault();
 });
 }
 
-function renderTickerOptions(filter){
-filter=filter||'';
-var sel=$('#ticker');
-var f=filter.trim().toLowerCase();
-var items=!f?securities.slice():securities.filter(function(s){
-return s.sec.toLowerCase().indexOf(f)>=0||(s.name&&s.name.toLowerCase().indexOf(f)>=0);
+/* === Custom ticker dropdown with drag&drop === */
+var tickerOrder=[];
+
+function loadTickerOrder(){
+try{
+var raw=localStorage.getItem('moex_ticker_order');
+if(raw){var arr=JSON.parse(raw);if(Array.isArray(arr))tickerOrder=arr;}
+}catch(e){}
+}
+function saveTickerOrder(){
+try{localStorage.setItem('moex_ticker_order',JSON.stringify(tickerOrder));}catch(e){}
+}
+function mergeTickerOrder(list){
+if(!tickerOrder.length)return list;
+var bySec={};
+for(var i=0;i<list.length;i++)bySec[list[i].sec]=list[i];
+var out=[];
+var used={};
+for(var j=0;j<tickerOrder.length;j++){
+var s=tickerOrder[j];
+if(bySec[s]&&!used[s]){out.push(bySec[s]);used[s]=1;}
+}
+for(var k=0;k<list.length;k++){
+if(!used[list[k].sec])out.push(list[k]);
+}
+return out;
+}
+
+function renderTickerMenu(){
+var menu=$('#ticker-menu');
+if(!menu)return;
+menu.innerHTML='';
+var items=mergeTickerOrder(securities);
+items.forEach(function(s){
+var div=document.createElement('div');
+div.className='tk-item'+(s.sec===state.ticker?' selected':'');
+div.dataset.sec=s.sec;
+div.draggable=true;
+div.innerHTML='<span>'+esc(s.sec)+(s.name&&s.name!==s.sec?' <span class="sec-name">'+esc(s.name)+'</span>':'')+'</span><span class="drag-handle">⋮⋮</span>';
+div.addEventListener('click',function(){
+selectTicker(s.sec);
+menu.classList.remove('open');
 });
-items.sort(function(a,b){
-var ra=priorityRank(a.sec),rb=priorityRank(b.sec);
-if(ra!==rb)return ra-rb;
-return a.sec.localeCompare(b.sec);
+menu.appendChild(div);
 });
-var cur=state.ticker;
-sel.innerHTML=items.map(function(s){return '<option value="'+esc(s.sec)+'">'+esc(s.sec)+'</option>';}).join('');
-if(items.some(function(s){return s.sec===cur;}))sel.value=cur;
-else if(items.length)sel.value=items[0].sec;
+}
+
+function selectTicker(sec){
+if(!sec||sec===state.ticker){refreshTickerBtn();return;}
+saveBrushStrokes();state.ticker=sec;
+var found=securities.find(function(s){return s.sec===state.ticker;});
+state.instrumentType=found?found.type:'stock';
+applyEmaForTicker(state.ticker);
+refreshTickerBtn();
+renderTickerMenu();
+reloadChart();
+}
+
+function refreshTickerBtn(){
+var lbl=$('#ticker-btn-label');
+if(lbl)lbl.textContent=state.ticker;
+}
+
+function setupTickerDropdown(){
+var btn=$('#ticker-btn');
+var menu=$('#ticker-menu');
+if(!btn||!menu)return;
+btn.addEventListener('click',function(e){
+e.stopPropagation();
+menu.classList.toggle('open');
+});
+document.addEventListener('click',function(e){
+if(!menu.contains(e.target)&&e.target!==btn&&!btn.contains(e.target)){
+menu.classList.remove('open');
+}
+});
+/* drag&drop */
+var dragSrcSec=null;
+menu.addEventListener('dragstart',function(e){
+var t=e.target.closest('.tk-item');
+if(!t)return;
+dragSrcSec=t.dataset.sec;
+t.classList.add('dragging');
+try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragSrcSec);}catch(err){}
+});
+menu.addEventListener('dragend',function(e){
+var t=e.target.closest('.tk-item');
+if(t)t.classList.remove('dragging');
+dragSrcSec=null;
+});
+menu.addEventListener('dragover',function(e){
+e.preventDefault();
+try{e.dataTransfer.dropEffect='move';}catch(err){}
+var target=e.target.closest('.tk-item');
+if(!target||!dragSrcSec)return;
+if(target.dataset.sec===dragSrcSec)return;
+var rect=target.getBoundingClientRect();
+var after=(e.clientY>rect.top+rect.height/2);
+moveTickerRelative(dragSrcSec,target.dataset.sec,after);
+});
+menu.addEventListener('drop',function(e){
+e.preventDefault();
+if(!dragSrcSec)return;
+/* порядок уже обновлён в dragover, просто сохраняем */
+saveTickerOrder();
+renderTickerMenu();
+});
+}
+function moveTickerRelative(srcSec,targetSec,after){
+/* текущий видимый порядок = mergeTickerOrder(securities) */
+var items=mergeTickerOrder(securities);
+var arr=items.map(function(s){return s.sec;});
+var fromIdx=arr.indexOf(srcSec);
+if(fromIdx<0)return;
+arr.splice(fromIdx,1);
+var toIdx=arr.indexOf(targetSec);
+if(toIdx<0)return;
+if(after)toIdx++;
+arr.splice(toIdx,0,srcSec);
+tickerOrder=arr;
+/* перерисовать сдвинутый элемент? для наглядности просто обновим список */
+/* НЕ вызываем renderTickerMenu() внутри dragover — чтобы не рвать drag, но менять DOM можно */
+/* Переставляем DOM-элементы напрямую */
+var menu=$('#ticker-menu');
+if(menu){
+var nodes=menu.querySelectorAll('.tk-item');
+var map={};for(var i=0;i<nodes.length;i++)map[nodes[i].dataset.sec]=nodes[i];
+menu.innerHTML='';
+arr.forEach(function(sec){if(map[sec])menu.appendChild(map[sec]);});
+}
 }
 
 function setupUi(){
@@ -725,27 +849,44 @@ var btns=tfs.querySelectorAll('button');
 for(var i=0;i<btns.length;i++){btns[i].classList.toggle('active',btns[i].dataset.tf===key);}
 reloadChart();
 });
-$('#ticker').addEventListener('change',function(e){
-saveBrushStrokes();state.ticker=e.target.value;
-var found=securities.find(function(s){return s.sec===state.ticker;});
-state.instrumentType=found?found.type:'stock';
-applyEmaForTicker(state.ticker);
-reloadChart();
+$('#search').addEventListener('input',function(e){
+renderTickerOptions(e.target.value);
 });
-$('#search').addEventListener('input',function(e){renderTickerOptions(e.target.value);});
 $('#search').addEventListener('keydown',function(e){
 if(e.key==='Enter'){
-var first=$('#ticker').options[0];
-if(first){
-saveBrushStrokes();$('#ticker').value=first.value;state.ticker=first.value;
-var found=securities.find(function(s){return s.sec===state.ticker;});
-state.instrumentType=found?found.type:'stock';
-applyEmaForTicker(state.ticker);
-reloadChart();
-}
+var first=mergeTickerOrder(securities)[0];
+if(first)selectTicker(first.sec);
 }
 });
+setupTickerDropdown();
 setupEmaInputs();
+}
+
+function renderTickerOptions(filter){
+/* при поиске просто отфильтровываем список в кастомном меню */
+filter=filter||'';
+var menu=$('#ticker-menu');
+if(!menu)return;
+var f=filter.trim().toLowerCase();
+var items=mergeTickerOrder(securities);
+if(f){
+items=items.filter(function(s){
+return s.sec.toLowerCase().indexOf(f)>=0||(s.name&&s.name.toLowerCase().indexOf(f)>=0);
+});
+}
+menu.innerHTML='';
+items.forEach(function(s){
+var div=document.createElement('div');
+div.className='tk-item'+(s.sec===state.ticker?' selected':'');
+div.dataset.sec=s.sec;
+div.draggable=!f;
+div.innerHTML='<span>'+esc(s.sec)+(s.name&&s.name!==s.sec?' <span class="sec-name">'+esc(s.name)+'</span>':'')+'</span>'+(f?'':'<span class="drag-handle">⋮⋮</span>');
+div.addEventListener('click',function(){
+selectTicker(s.sec);
+menu.classList.remove('open');
+});
+menu.appendChild(div);
+});
 }
 
 function snapViewToEnd(){
@@ -1074,7 +1215,6 @@ updateHoverCandle();draw();updateCursor(mx,my);
 cv.addEventListener('mouseleave',function(){
 hover.active=false;hover.inPlot=false;$('#ohlc').style.display='none';draw();cv.style.cursor='crosshair';
 });
-/* ПКМ: только удаление выделенного алерта. Переключение режимов рисования — только кнопками */
 cv.addEventListener('contextmenu',function(e){
 e.preventDefault();
 var r=cv.getBoundingClientRect();
@@ -1093,7 +1233,6 @@ alertState.selectedId=null;saveAlerts();draw();return;
 }
 });
 
-/* Double click creates alert */
 cv.addEventListener('dblclick',function(e){
 var r=cv.getBoundingClientRect();
 var mx=e.clientX-r.left,my=e.clientY-r.top;
@@ -1315,6 +1454,7 @@ $('#ohlc').style.display='none';draw();
 
 function init(){
 loadUiCollapse();
+loadTickerOrder();
 setupUi();
 setupDrawUi();
 setupPanelToggle();
@@ -1326,8 +1466,8 @@ securities=list;
 if(securities.some(function(s){return s.sec==='VKCO';})){state.ticker='VKCO';state.instrumentType='stock';}
 else if(securities.some(function(s){return s.sec==='SBER';})){state.ticker='SBER';state.instrumentType='stock';}
 else if(securities.length){state.ticker=securities[0].sec;state.instrumentType=securities[0].type;}
-renderTickerOptions();
-$('#ticker').value=state.ticker;
+renderTickerMenu();
+refreshTickerBtn();
 applyEmaForTicker(state.ticker);
 return reloadChart();
 }).then(function(){
